@@ -5,17 +5,11 @@ import { PostQueueGroupItem } from '@/models/PostQueueGroupItem';
 import { UserSettingsManager } from './UserSettingsManager';
 import { buildCaption, PostMeta } from '@/utils/telegram/buildCaption';
 import { Channel } from '@/models/Channel';
-import { PostSettings, defaultPostSettings } from '@/models/PostSettings';
+import { defaultPostSettings } from '@/models/PostSettings';
 import { TagItem } from '@/models/TagItem';
 import { MediaCandidate, MediaCandidateType } from '@/models/MediaCandidate';
 import { MediaResolver } from './MediaResolver';
-
-function resolveItemTemplate(settings: PostSettings, channelDefaultTemplate: string): string {
-	if (settings.captionTemplateMode === 'custom') return settings.captionTemplate ?? '';
-	if (settings.captionTemplateMode === 'channel_default') return channelDefaultTemplate;
-	// Backward compat: undefined → infer from captionTemplate content
-	return settings.captionTemplate?.trim() ? settings.captionTemplate : channelDefaultTemplate;
-}
+import { resolveItemTemplate } from '@/utils/telegram/resolveCaptionTemplate';
 
 /**
  * Сервис отправки медиа в Telegram через Bot API.
@@ -34,7 +28,7 @@ export class TelegramMediaSender {
 	async sendQueueItem(item: PostQueueItem): Promise<void> {
 		const channel = await this.resolveChannel(item.targetChannelID);
 
-		const template = resolveItemTemplate(item.settings, channel.defaults.captionTemplate);
+		const template = resolveItemTemplate(item.settings.captionTemplateMode, item.settings.captionTemplate, channel.defaults.captionTemplate);
 		const meta: PostMeta = { title: item.title, authorName: item.authorName, authorUrl: item.authorUrl };
 		const caption = template.trim()
 			? buildCaption(item.hashtags, item.sourceUrl, { ...item.settings, captionTemplate: template }, meta)
@@ -164,7 +158,7 @@ export class TelegramMediaSender {
 			.map((m) => m.sourceUrl)
 			.filter((url, idx, arr) => url.trim() && arr.indexOf(url) === idx);
 
-		const template = resolveItemTemplate(item.settings, channel.defaults.captionTemplate);
+		const template = resolveItemTemplate(item.settings.captionTemplateMode, item.settings.captionTemplate, channel.defaults.captionTemplate);
 		const caption = template.trim()
 			? buildCaption(item.hashtags, sourceUrls, { ...item.settings, captionTemplate: template })
 			: '';
@@ -333,7 +327,7 @@ export class TelegramMediaSender {
 
 		const channel = await this.resolveChannel(compatible[0].targetChannelID);
 
-		const template = resolveItemTemplate(compatible[0].settings, channel.defaults.captionTemplate);
+		const template = resolveItemTemplate(compatible[0].settings.captionTemplateMode, compatible[0].settings.captionTemplate, channel.defaults.captionTemplate);
 		const firstMeta: PostMeta = { title: compatible[0].title, authorName: compatible[0].authorName, authorUrl: compatible[0].authorUrl };
 		const firstCaption = template.trim()
 			? buildCaption(compatible[0].hashtags, compatible[0].sourceUrl, { ...compatible[0].settings, captionTemplate: template }, firstMeta)

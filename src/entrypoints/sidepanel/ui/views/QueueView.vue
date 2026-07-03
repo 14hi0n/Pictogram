@@ -107,20 +107,18 @@ import { PostQueueItem } from '@/models/PostQueueItem';
 import { PostQueueGroupItem, QueueEntry, GroupMember, isGroupItem } from '@/models/PostQueueGroupItem';
 import { PostSettings } from '@/models/PostSettings';
 import { Channel } from '@/models/Channel';
-import { PostQueueManager } from '@/services/PostQueueManager';
 import { UserSettingsManager } from '@/services/UserSettingsManager';
 import { MSG } from '@/entrypoints/background/types';
 import { mergeTags, mergeDescriptions } from '@/utils/queue/mergeTags';
+import { inferCaptionTemplateMode } from '@/utils/telegram/resolveCaptionTemplate';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
+import { useQueueStorage } from '@/entrypoints/shared/composables/useQueueStorage';
 import QueueItemCard from '../components/QueueItemCard.vue';
 import QueueGroupCard from '../components/QueueGroupCard.vue';
 
-const emit = defineEmits<{ (e: 'queue-changed'): void }>();
-
-const queueManager = new PostQueueManager();
 const settingsManager = new UserSettingsManager();
+const { queue, initQueue, removeItem: removeQueueItem, updateItem, saveQueue, clearQueue } = useQueueStorage();
 
-const queue = ref<QueueEntry[]>([]);
 const channels = ref<Channel[]>([]);
 const activeChatID = ref<string | null>(null);
 const sendingAll = ref(false);
@@ -159,27 +157,19 @@ function toggleSelect(id: string): void {
 }
 
 function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
-	if (area === 'local' && changes[STORAGE_KEYS.QUEUE]) {
-		queue.value = (changes[STORAGE_KEYS.QUEUE].newValue as QueueEntry[]) || [];
-		emit('queue-changed');
-	}
 	if (area === 'sync' && changes[STORAGE_KEYS.SETTINGS]) {
 		void loadChannels();
 	}
 }
 
 onMounted(async () => {
-	await Promise.all([loadQueue(), loadChannels()]);
+	await Promise.all([initQueue(), loadChannels()]);
 	chrome.storage.onChanged.addListener(onStorageChanged);
 });
 
 onUnmounted(() => {
 	chrome.storage.onChanged.removeListener(onStorageChanged);
 });
-
-async function loadQueue(): Promise<void> {
-	queue.value = await queueManager.getQueue();
-}
 
 async function loadChannels(): Promise<void> {
 	const settings = await settingsManager.getSettings();
@@ -190,39 +180,31 @@ async function loadChannels(): Promise<void> {
 async function toggleItem(id: string): Promise<void> {
 	const item = queue.value.find((i) => i.id === id);
 	if (!item) return;
-	await queueManager.updateItem(id, { enabled: !item.enabled });
-	await loadQueue();
+	await updateItem(id, { enabled: !item.enabled });
 }
 
 async function removeItem(id: string): Promise<void> {
-	await queueManager.removeItem(id);
-	await loadQueue();
-	emit('queue-changed');
+	await removeQueueItem(id);
 }
 
 async function updateSettings(id: string, settings: PostSettings): Promise<void> {
-	await queueManager.updateItem(id, { settings });
-	await loadQueue();
+	await updateItem(id, { settings });
 }
 
 async function updateChannel(id: string, channelID: string | null): Promise<void> {
-	await queueManager.updateItem(id, { targetChannelID: channelID });
-	await loadQueue();
+	await updateItem(id, { targetChannelID: channelID });
 }
 
 async function updateMembers(id: string, members: GroupMember[]): Promise<void> {
-	await queueManager.updateItem(id, { members } as any);
-	await loadQueue();
+	await updateItem(id, { members } as any);
 }
 
 async function updateItemSource(id: string, sourceUrl: string): Promise<void> {
-	await queueManager.updateItem(id, { sourceUrl });
-	await loadQueue();
+	await updateItem(id, { sourceUrl });
 }
 
 async function updateItemMeta(id: string, meta: { authorName: string; authorUrl: string }): Promise<void> {
-	await queueManager.updateItem(id, meta);
-	await loadQueue();
+	await updateItem(id, meta);
 }
 
 // ── Группировка ──────────────────────────────────────────────────────────────
@@ -257,8 +239,7 @@ async function groupSelectedItems(): Promise<void> {
 
 	// Group template: use shared custom template if every item has the same override, else channel_default.
 	const isCustom = (i: PostQueueItem) =>
-		i.settings.captionTemplateMode === 'custom' ||
-		(!i.settings.captionTemplateMode && !!i.settings.captionTemplate?.trim());
+		inferCaptionTemplateMode(i.settings.captionTemplateMode, i.settings.captionTemplate) === 'custom';
 	const allCustom = items.every(isCustom);
 	const customTemplates = allCustom ? [...new Set(items.map(i => i.settings.captionTemplate))] : [];
 	const allShareSameCustom = allCustom && customTemplates.length === 1;
@@ -299,7 +280,7 @@ async function groupSelectedItems(): Promise<void> {
 	};
 
 	// Сохраняем группу, удаляем оригинальные посты
-	const currentQueue = await queueManager.getQueue();
+	const currentQueue = queue.value;
 	const selectedIdSet = new Set(items.map((i) => i.id));
 
 	// Вставляем группу на место первого выбранного элемента
@@ -308,10 +289,8 @@ async function groupSelectedItems(): Promise<void> {
 	const insertIdx = Math.min(firstSelectedIdx, filteredQueue.length);
 	filteredQueue.splice(insertIdx, 0, groupItem);
 
-	await queueManager.saveQueue(filteredQueue);
+	await saveQueue(filteredQueue);
 	selectedIds.value = new Set();
-	await loadQueue();
-	emit('queue-changed');
 	showStatus(
 		differentTemplates
 			? `Сгруппировано ${items.length} постов. Шаблоны отличались - использован шаблон канала.`
@@ -325,7 +304,7 @@ async function groupSelectedItems(): Promise<void> {
  * Восстанавливает оригинальные PostQueueItem в текущем порядке members.
  */
 async function ungroupItem(groupId: string): Promise<void> {
-	const currentQueue = await queueManager.getQueue();
+	const currentQueue = queue.value;
 	const groupEntry = currentQueue.find((e) => e.id === groupId);
 	if (!groupEntry || !isGroupItem(groupEntry)) return;
 
@@ -344,9 +323,7 @@ async function ungroupItem(groupId: string): Promise<void> {
 		...currentQueue.slice(groupIdx + 1),
 	];
 
-	await queueManager.saveQueue(newQueue);
-	await loadQueue();
-	emit('queue-changed');
+	await saveQueue(newQueue);
 }
 
 // ── Отправка ─────────────────────────────────────────────────────────────────
@@ -373,8 +350,6 @@ async function sendItem(item: PostQueueItem): Promise<void> {
 		if (result?.ok === false) {
 			throw new Error(result.error || 'Ошибка отправки');
 		}
-		await loadQueue();
-		emit('queue-changed');
 		showStatus('Отправлено!', 'ok');
 	} catch (err: any) {
 		showStatus(friendlyError(err.message), 'error');
@@ -398,8 +373,6 @@ async function sendGroupItem(item: PostQueueGroupItem): Promise<void> {
 	sendingIds.add(item.id);
 	try {
 		await sendGroupItemRequest(item);
-		await loadQueue();
-		emit('queue-changed');
 		showStatus('Альбом отправлен!', 'ok');
 	} catch (err: any) {
 		showStatus(friendlyError(err.message), 'error');
@@ -440,8 +413,6 @@ async function sendAll(): Promise<void> {
 		}
 
 		selectedIds.value = new Set();
-		await loadQueue();
-		emit('queue-changed');
 	} catch (err: any) {
 		showStatus(friendlyError(err.message), 'error');
 	} finally {
@@ -453,18 +424,13 @@ async function clearOrDeleteSelected(): Promise<void> {
 	if (selectedIds.value.size > 0) {
 		// Удаляем только выбранные элементы
 		const ids = selectedIds.value;
-		const current = await queueManager.getQueue();
-		const filtered = current.filter((e) => !ids.has(e.id));
-		await queueManager.saveQueue(filtered);
+		const filtered = queue.value.filter((e) => !ids.has(e.id));
+		await saveQueue(filtered);
 		selectedIds.value = new Set();
-		await loadQueue();
-		emit('queue-changed');
 	} else {
 		// Ничего не выбрано - очищаем всё
 		if (!confirm('Очистить всю очередь?')) return;
-		await queueManager.clearQueue();
-		queue.value = [];
-		emit('queue-changed');
+		await clearQueue();
 	}
 }
 

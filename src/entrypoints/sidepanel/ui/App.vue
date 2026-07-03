@@ -24,7 +24,7 @@
 		</nav>
 
 		<main class="sp-app__content">
-			<QueueView v-if="activeTab === 'queue'" @queue-changed="refreshCount" />
+			<QueueView v-if="activeTab === 'queue'" />
 			<SettingsView
 				v-if="activeTab === 'settings'"
 				:show-notice="showChannelsNotice"
@@ -38,23 +38,19 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import QueueView from './views/QueueView.vue';
 import SettingsView from './views/SettingsView.vue';
-import { PostQueueManager } from '@/services/PostQueueManager';
 import { STORAGE_KEYS, SIDE_PANEL_ACTIONS } from '@/shared/constants/storage';
 import { APP_NAME } from '@/shared/constants/app';
 import { useTheme } from '@/entrypoints/shared/composables/useTheme';
+import { useQueueStorage } from '@/entrypoints/shared/composables/useQueueStorage';
 
 const { initTheme, cleanup: cleanupTheme } = useTheme();
+const { queueCount, initQueue } = useQueueStorage();
 
 const activeTab = ref<'queue' | 'settings'>('queue');
-const queueCount = ref(0);
 const showChannelsNotice = ref(false);
-const queueManager = new PostQueueManager();
 
+// Background sets this flag when quick send is attempted with no channels configured.
 function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
-	if (area === 'local' && changes[STORAGE_KEYS.QUEUE]) {
-		queueCount.value = (changes[STORAGE_KEYS.QUEUE].newValue as any[])?.length ?? 0;
-	}
-	// Background sets this flag when quick send is attempted with no channels configured
 	if (area === 'local' && changes[STORAGE_KEYS.SIDE_PANEL_ACTION]?.newValue === SIDE_PANEL_ACTIONS.SETUP_CHANNELS) {
 		chrome.storage.local.remove(STORAGE_KEYS.SIDE_PANEL_ACTION);
 		activeTab.value = 'settings';
@@ -63,7 +59,7 @@ function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>,
 }
 
 onMounted(async () => {
-	await Promise.all([initTheme(), refreshCount(), checkPendingAction()]);
+	await Promise.all([initTheme(), initQueue(), checkPendingAction()]);
 	chrome.storage.onChanged.addListener(onStorageChanged);
 });
 
@@ -71,10 +67,6 @@ onUnmounted(() => {
 	chrome.storage.onChanged.removeListener(onStorageChanged);
 	cleanupTheme();
 });
-
-async function refreshCount(): Promise<void> {
-	queueCount.value = await queueManager.getCount();
-}
 
 /** Read any action flag written by the background before the panel was opened. */
 async function checkPendingAction(): Promise<void> {

@@ -4,6 +4,7 @@ import { PostSettings } from '@/models/PostSettings';
 import { TagItem } from '@/models/TagItem';
 import { getTemplateVariables, parseTagsLimit } from '@/utils/telegram/templateVariables';
 import { TEMPLATE_VARS } from '@/shared/constants/templates';
+import { resolveItemTemplate, inferCaptionTemplateMode, CaptionTemplateMode } from '@/utils/telegram/resolveCaptionTemplate';
 
 export interface CardEditorItem {
 	id: string;
@@ -33,11 +34,8 @@ export function useCardEditor(
 	const localExcludedTags      = ref<string[]>([...(props.item.settings.excludedTags ?? [])]);
 	const localOverrideTemplate  = ref(props.item.settings.captionTemplate ?? '');
 	const localTagSelectionMode  = ref<'auto' | 'manual'>(props.item.settings.tagSelectionMode ?? 'auto');
-	const localCaptionTemplateMode = ref<'channel_default' | 'custom'>(
-		(() => {
-			if (props.item.settings.captionTemplateMode) return props.item.settings.captionTemplateMode;
-			return props.item.settings.captionTemplate?.trim() ? 'custom' : 'channel_default';
-		})()
+	const localCaptionTemplateMode = ref<CaptionTemplateMode>(
+		inferCaptionTemplateMode(props.item.settings.captionTemplateMode, props.item.settings.captionTemplate)
 	);
 
 	const effectiveChannel = computed(() => {
@@ -45,10 +43,13 @@ export function useCardEditor(
 		return props.channels.find((ch: Channel) => ch.chatID === id) ?? null;
 	});
 
-	const effectiveTemplate = computed(() => {
-		if (localCaptionTemplateMode.value === 'custom') return localOverrideTemplate.value;
-		return effectiveChannel.value?.defaults.captionTemplate ?? '';
-	});
+	const effectiveTemplate = computed(() =>
+		resolveItemTemplate(
+			localCaptionTemplateMode.value,
+			localOverrideTemplate.value,
+			effectiveChannel.value?.defaults.captionTemplate ?? '',
+		)
+	);
 
 	const isTemplateOverridden = computed(() => localCaptionTemplateMode.value === 'custom');
 
@@ -107,7 +108,7 @@ export function useCardEditor(
 		localExcludedTags.value        = [...(s.excludedTags ?? [])];
 		localOverrideTemplate.value    = s.captionTemplate ?? '';
 		localTagSelectionMode.value    = s.tagSelectionMode ?? 'auto';
-		localCaptionTemplateMode.value = s.captionTemplateMode ?? (s.captionTemplate?.trim() ? 'custom' : 'channel_default');
+		localCaptionTemplateMode.value = inferCaptionTemplateMode(s.captionTemplateMode, s.captionTemplate);
 	}, { deep: true });
 
 	function buildSettings(): PostSettings {

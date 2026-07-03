@@ -86,19 +86,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject, onMounted, onUnmounted, markRaw } from 'vue';
+import { ref, computed, inject, onMounted, onUnmounted, markRaw, watch } from 'vue';
 import { UserSettingsManager } from '@/services/UserSettingsManager';
 import { ACCENT_PRESETS } from '@/shared/constants/theme';
 import { providerManager } from '@/providers/registry';
 import { MediaItem } from '@/models/MediaItem';
 import { BaseProvider } from '@/providers/interfaces/BaseProvider';
 import { AppMessage, MSG } from '@/entrypoints/background/types';
-import { QueueEntry, isGroupItem } from '@/models/PostQueueGroupItem';
-import type { PostQueueItem } from '@/models/PostQueueItem';
 import type { MediaCandidate } from '@/models/MediaCandidate';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
 import { useQueueSync } from './composables/useQueueSync';
 import { usePositioning } from './composables/usePositioning';
+import { useQueueStorage, checkUrlInQueue, checkMediaUrlInQueue } from '@/entrypoints/shared/composables/useQueueStorage';
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 const shadowRoot = inject<ShadowRoot>('shadowRoot');
@@ -136,11 +135,14 @@ let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const panels = ref<PanelState[]>([]);
 
 // ── Composables ────────────────────────────────────────────────────────────────
-const { isInQueue, channelName, checkUrlInQueue, checkMediaUrlInQueue, syncSingle, syncMulti, loadChannelName } = useQueueSync();
+const { isInQueue, channelName, syncSingle, syncMulti, loadChannelName } = useQueueSync();
+const { queue, initQueue, removeByPageUrl, removeByMediaUrl } = useQueueStorage();
 const { panelX, panelY, panelFixed, updateSingle, updatePanels, startObserving, stopObserving } = usePositioning();
 
 // ── Module-level (non-reactive) ────────────────────────────────────────────────
-let storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | null = null;
+// Отдельный listener только для настроек (каналов) - вне скоупа useQueueStorage.
+let settingsListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | null = null;
+let stopQueueWatch: (() => void) | null = null;
 let spaRetryHandle: ReturnType<typeof setTimeout> | null = null;
 let componentMounted = true;
 let urlObserver: MutationObserver | null = null;
@@ -197,7 +199,9 @@ onUnmounted(() => {
 	window.removeEventListener('scroll', updatePosition);
 	window.removeEventListener('scroll', updateAllPanelPositions);
 	document.removeEventListener('click', handleSpaClick);
-	if (storageListener) chrome.storage.onChanged.removeListener(storageListener);
+	if (settingsListener) chrome.storage.onChanged.removeListener(settingsListener);
+	stopQueueWatch?.();
+	stopQueueWatch = null;
 	stopDomObserver();
 	activeProvider = null;
 	sharedMetaItem = null;
@@ -216,6 +220,11 @@ async function init(): Promise<void> {
 	}
 
 	activeProvider = provider;
+
+	// Дожидаемся первичной загрузки очереди до старта сканирования - syncSingle/syncMulti
+	// читают queue.value синхронно и не должны увидеть пустой начальный массив.
+	await initQueue();
+	if (!componentMounted) return;
 
 	// Multi-target mode: provider exposes per-image targets (e.g. Pixiv multi-image)
 	if (typeof provider.findMediaTargets === 'function') {
@@ -269,18 +278,18 @@ async function finishSingleInit(): Promise<void> {
 	}
 
 	const url = mediaItem.value.pageUrl ?? window.location.href;
-	await Promise.all([loadChannelName(), syncSingle(url)]);
+	await loadChannelName();
+	syncSingle(url);
 	if (!componentMounted) return;
 
-	storageListener = (changes, area) => {
-		if (area === 'local' && changes[STORAGE_KEYS.QUEUE]) {
-			const q: QueueEntry[] = changes[STORAGE_KEYS.QUEUE].newValue || [];
-			const pageUrl = mediaItem.value?.pageUrl ?? window.location.href;
-			isInQueue.value = checkUrlInQueue(q, pageUrl);
-		}
+	stopQueueWatch = watch(queue, () => {
+		const pageUrl = mediaItem.value?.pageUrl ?? window.location.href;
+		isInQueue.value = checkUrlInQueue(queue.value, pageUrl);
+	});
+	settingsListener = (changes, area) => {
 		if (area === 'sync' && changes[STORAGE_KEYS.SETTINGS]) void loadChannelName();
 	};
-	chrome.storage.onChanged.addListener(storageListener);
+	chrome.storage.onChanged.addListener(settingsListener);
 }
 
 // ── Multi-image loading (Pixiv) ────────────────────────────────────────────────
@@ -368,19 +377,19 @@ async function finishMultiInit(): Promise<void> {
 	// so a click-based setTimeout alone is not reliable.
 	startDomObserver();
 
-	await Promise.all([loadChannelName(), syncMulti(panels.value)]);
+	await loadChannelName();
+	syncMulti(panels.value);
 	if (!componentMounted) return;
 
-	storageListener = (changes, area) => {
-		if (area === 'local' && changes[STORAGE_KEYS.QUEUE]) {
-			const q: QueueEntry[] = changes[STORAGE_KEYS.QUEUE].newValue || [];
-			for (const p of panels.value) {
-				p.isInQueue = checkMediaUrlInQueue(q, p.mediaUrl);
-			}
+	stopQueueWatch = watch(queue, () => {
+		for (const p of panels.value) {
+			p.isInQueue = checkMediaUrlInQueue(queue.value, p.mediaUrl);
 		}
+	});
+	settingsListener = (changes, area) => {
 		if (area === 'sync' && changes[STORAGE_KEYS.SETTINGS]) void loadChannelName();
 	};
-	chrome.storage.onChanged.addListener(storageListener);
+	chrome.storage.onChanged.addListener(settingsListener);
 }
 
 // ── URL change handling ────────────────────────────────────────────────────────
@@ -391,7 +400,9 @@ function handleUrlChange(): void {
 	window.removeEventListener('scroll', updatePosition);
 	window.removeEventListener('scroll', updateAllPanelPositions);
 	document.removeEventListener('click', handleSpaClick);
-	if (storageListener) { chrome.storage.onChanged.removeListener(storageListener); storageListener = null; }
+	if (settingsListener) { chrome.storage.onChanged.removeListener(settingsListener); settingsListener = null; }
+	stopQueueWatch?.();
+	stopQueueWatch = null;
 	stopDomObserver();
 	activeProvider = null;
 	sharedMetaItem = null;
@@ -572,20 +583,8 @@ async function addToQueue(): Promise<void> {
 async function removeFromQueue(): Promise<void> {
 	if (!mediaItem.value) return;
 	const url = mediaItem.value.pageUrl ?? window.location.href;
-	return new Promise(resolve => {
-		chrome.storage.local.get(STORAGE_KEYS.QUEUE, data => {
-			const q: QueueEntry[] = data[STORAGE_KEYS.QUEUE] || [];
-			const filtered = q.filter((e) =>
-				isGroupItem(e)
-					? !e.members.some((m) => m.pageUrl === url)
-					: e.pageUrl !== url
-			);
-			chrome.storage.local.set({ [STORAGE_KEYS.QUEUE]: filtered }, () => {
-				isInQueue.value = false;
-				resolve();
-			});
-		});
-	});
+	await removeByPageUrl(url);
+	isInQueue.value = false;
 }
 
 // ── Per-image actions (multi-image mode) ───────────────────────────────────────
@@ -641,19 +640,8 @@ async function addToQueueForPanel(panel: PanelState): Promise<void> {
 }
 
 async function removeFromQueueForPanel(panel: PanelState): Promise<void> {
-	return new Promise(resolve => {
-		chrome.storage.local.get(STORAGE_KEYS.QUEUE, data => {
-			const q: QueueEntry[] = data[STORAGE_KEYS.QUEUE] || [];
-			// Per-image items share pageUrl; identify by mediaUrl
-			const filtered = q.filter((e) =>
-				isGroupItem(e) || (e as PostQueueItem).mediaUrl !== panel.mediaUrl
-			);
-			chrome.storage.local.set({ [STORAGE_KEYS.QUEUE]: filtered }, () => {
-				panel.isInQueue = false;
-				resolve();
-			});
-		});
-	});
+	await removeByMediaUrl(panel.mediaUrl);
+	panel.isInQueue = false;
 }
 
 // ── Messaging ──────────────────────────────────────────────────────────────────
