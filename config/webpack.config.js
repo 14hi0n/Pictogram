@@ -10,7 +10,6 @@ const config = (env, argv) => {
 	const isDev = argv.mode !== 'production';
 	return merge(makeCommon({ isDev }), {
 		entry: {
-			// popup: PATHS.entrypoints + '/popup/popup.ts',
 			contentScript: PATHS.entrypoints + '/content/contentScript.ts',
 			background: PATHS.entrypoints + '/background/background.ts',
 			option: PATHS.entrypoints + '/options/index.ts',

@@ -11,6 +11,13 @@ import { MediaCandidate, MediaCandidateType } from '@/models/MediaCandidate';
 import { MediaResolver } from './MediaResolver';
 import { resolveItemTemplate } from '@/utils/telegram/resolveCaptionTemplate';
 
+/** Общий знаменатель GroupMember и PostQueueItem для sendMediaGroupPayload - кандидатов на резолв каждый вызывающий метод достаёт сам (прямое поле или lookup через originalItems). */
+type MediaGroupSource = {
+	mediaUrl: string;
+	mediaType: MediaType;
+	candidates?: MediaCandidate[];
+};
+
 /**
  * Сервис отправки медиа в Telegram через Bot API.
  * Поддерживает одиночные фото/видео и групповые отправки (2-10 элементов).
@@ -142,19 +149,8 @@ export class TelegramMediaSender {
 		// Use originalItems for candidate lookup (GroupMember has no mediaCandidates field)
 		const origById = new Map(item.originalItems.map(o => [o.id, o]));
 
-		// Resolve all URLs upfront so a bad URL fails fast before any Telegram API calls
-		const resolvedMembers = await Promise.all(
-			compatible.map(async member => {
-				const orig = origById.get(member.id);
-				const candidates = this.buildCandidates(orig?.mediaCandidates, member.mediaUrl, member.mediaType);
-				const resolved = await this.resolver.resolve(candidates);
-				const resolvedMediaType = this.resolveMediaType(resolved.contentType, member.mediaType);
-				return { ...member, mediaUrl: resolved.url, mediaType: resolvedMediaType };
-			})
-		);
-
 		// Собираем все уникальные источники в порядке элементов
-		const sourceUrls = resolvedMembers
+		const sourceUrls = compatible
 			.map((m) => m.sourceUrl)
 			.filter((url, idx, arr) => url.trim() && arr.indexOf(url) === idx);
 
@@ -163,24 +159,13 @@ export class TelegramMediaSender {
 			? buildCaption(item.hashtags, sourceUrls, { ...item.settings, captionTemplate: template })
 			: '';
 
-		if (resolvedMembers.length === 1) {
-			await this.sendSingleMedia(
-				channel.botToken, channel.chatID,
-				resolvedMembers[0].mediaUrl, resolvedMembers[0].mediaType, caption
-			);
-			return;
-		}
-
-		const media = resolvedMembers.map((m, idx) => ({
-			type: m.mediaType === MediaType.Photo ? 'photo' : 'video',
-			media: m.mediaUrl,
-			...(idx === 0 && caption ? { caption, parse_mode: 'HTML' } : {}),
+		const mediaSources: MediaGroupSource[] = compatible.map((m) => ({
+			mediaUrl: m.mediaUrl,
+			mediaType: m.mediaType,
+			candidates: origById.get(m.id)?.mediaCandidates,
 		}));
 
-		await this.apiRequest(channel.botToken, 'sendMediaGroup', {
-			chat_id: channel.chatID,
-			media: JSON.stringify(media),
-		});
+		await this.sendMediaGroupPayload(channel.botToken, channel.chatID, mediaSources, caption);
 	}
 
 	// ──────────────────────────────────────────────────────────────────────────
@@ -319,38 +304,57 @@ export class TelegramMediaSender {
 
 		if (compatible.length === 0) return;
 
-		// Single compatible item - use regular send instead of album
-		if (compatible.length === 1) {
-			await this.sendQueueItem(compatible[0]);
-			return;
-		}
-
 		const channel = await this.resolveChannel(compatible[0].targetChannelID);
 
 		const template = resolveItemTemplate(compatible[0].settings.captionTemplateMode, compatible[0].settings.captionTemplate, channel.defaults.captionTemplate);
 		const firstMeta: PostMeta = { title: compatible[0].title, authorName: compatible[0].authorName, authorUrl: compatible[0].authorUrl };
-		const firstCaption = template.trim()
+		const caption = template.trim()
 			? buildCaption(compatible[0].hashtags, compatible[0].sourceUrl, { ...compatible[0].settings, captionTemplate: template }, firstMeta)
 			: '';
 
-		// Resolve all URLs before building the media array
-		const resolvedCompatible = await Promise.all(
-			compatible.map(async item => {
-				const candidates = this.buildCandidates(item.mediaCandidates, item.mediaUrl, item.mediaType);
-				const resolved = await this.resolver.resolve(candidates);
-				const resolvedMediaType = this.resolveMediaType(resolved.contentType, item.mediaType);
-				return { ...item, mediaUrl: resolved.url, mediaType: resolvedMediaType };
+		const mediaSources: MediaGroupSource[] = compatible.map((item) => ({
+			mediaUrl: item.mediaUrl,
+			mediaType: item.mediaType,
+			candidates: item.mediaCandidates,
+		}));
+
+		await this.sendMediaGroupPayload(channel.botToken, channel.chatID, mediaSources, caption);
+	}
+
+	/**
+	 * Резолвит кандидатов и отправляет группу медиа через sendMediaGroup (2-10 элементов).
+	 * При одном элементе (после резолва) - fallback на sendSingleMedia (Telegram требует ≥2 для альбома).
+	 * Общий "хвост" для sendGroupQueueItem (явный альбом) и sendMediaGroup (батч одиночных постов
+	 * в один канал) - подпись и источник кандидатов у них разные и остаются на стороне вызывающих.
+	 */
+	private async sendMediaGroupPayload(
+		botToken: string,
+		chatID: string,
+		sources: MediaGroupSource[],
+		caption: string,
+	): Promise<void> {
+		// Resolve all URLs upfront so a bad URL fails fast before any Telegram API calls
+		const resolved = await Promise.all(
+			sources.map(async (src) => {
+				const candidates = this.buildCandidates(src.candidates, src.mediaUrl, src.mediaType);
+				const result = await this.resolver.resolve(candidates);
+				return { mediaUrl: result.url, mediaType: this.resolveMediaType(result.contentType, src.mediaType) };
 			})
 		);
 
-		const media = resolvedCompatible.map((item, index) => ({
-			type: item.mediaType === MediaType.Photo ? 'photo' : 'video',
-			media: item.mediaUrl,
-			...(index === 0 && firstCaption ? { caption: firstCaption, parse_mode: 'HTML' } : {}),
+		if (resolved.length === 1) {
+			await this.sendSingleMedia(botToken, chatID, resolved[0].mediaUrl, resolved[0].mediaType, caption);
+			return;
+		}
+
+		const media = resolved.map((m, idx) => ({
+			type: m.mediaType === MediaType.Photo ? 'photo' : 'video',
+			media: m.mediaUrl,
+			...(idx === 0 && caption ? { caption, parse_mode: 'HTML' } : {}),
 		}));
 
-		await this.apiRequest(channel.botToken, 'sendMediaGroup', {
-			chat_id: channel.chatID,
+		await this.apiRequest(botToken, 'sendMediaGroup', {
+			chat_id: chatID,
 			media: JSON.stringify(media),
 		});
 	}

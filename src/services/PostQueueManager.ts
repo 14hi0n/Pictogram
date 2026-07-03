@@ -1,6 +1,34 @@
 import { PostQueueItem } from '@/models/PostQueueItem';
 import { PostQueueGroupItem, QueueEntry } from '@/models/PostQueueGroupItem';
+import { PostSettings, defaultPostSettings } from '@/models/PostSettings';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
+
+/**
+ * Нормализует элемент очереди, прочитанный из chrome.storage.local.
+ * Гарантирует, что hashtags и settings.excludedTags - настоящие массивы, даже если
+ * элемент был сохранён до появления этих полей или данные были повреждены иначе.
+ * originalItems нормализуется рекурсивно - иначе ungroupItem() вернул бы в очередь
+ * тот же неисправленный PostQueueItem, из которого была собрана группа.
+ */
+function normalizeQueueEntry(raw: any): QueueEntry {
+	const hashtags = Array.isArray(raw?.hashtags) ? raw.hashtags : [];
+	const settings: PostSettings = {
+		...defaultPostSettings,
+		...raw?.settings,
+		excludedTags: Array.isArray(raw?.settings?.excludedTags) ? raw.settings.excludedTags : [],
+	};
+
+	if (raw?.type === 'group') {
+		return {
+			...raw,
+			hashtags,
+			settings,
+			members: Array.isArray(raw.members) ? raw.members : [],
+			originalItems: Array.isArray(raw.originalItems) ? raw.originalItems.map(normalizeQueueEntry) : [],
+		} as PostQueueGroupItem;
+	}
+	return { ...raw, hashtags, settings } as PostQueueItem;
+}
 
 /**
  * Менеджер очереди постов.
@@ -10,7 +38,8 @@ import { STORAGE_KEYS } from '@/shared/constants/storage';
 export class PostQueueManager {
 	async getQueue(): Promise<QueueEntry[]> {
 		const data = await chrome.storage.local.get(STORAGE_KEYS.QUEUE);
-		return (data[STORAGE_KEYS.QUEUE] as QueueEntry[]) || [];
+		const raw = (data[STORAGE_KEYS.QUEUE] as any[]) || [];
+		return raw.map(normalizeQueueEntry);
 	}
 
 	async saveQueue(queue: QueueEntry[]): Promise<void> {

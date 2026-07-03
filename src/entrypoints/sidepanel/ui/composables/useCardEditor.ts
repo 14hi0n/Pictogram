@@ -31,7 +31,7 @@ export function useCardEditor(
 	const localChannelID    = ref<string>(props.item.targetChannelID ?? '');
 
 	const localDescription       = ref(props.item.settings.customDescription ?? '');
-	const localExcludedTags      = ref<string[]>([...(props.item.settings.excludedTags ?? [])]);
+	const localExcludedTags      = ref<string[]>(Array.isArray(props.item.settings.excludedTags) ? [...props.item.settings.excludedTags] : []);
 	const localOverrideTemplate  = ref(props.item.settings.captionTemplate ?? '');
 	const localTagSelectionMode  = ref<'auto' | 'manual'>(props.item.settings.tagSelectionMode ?? 'auto');
 	const localCaptionTemplateMode = ref<CaptionTemplateMode>(
@@ -71,13 +71,17 @@ export function useCardEditor(
 		templateVars.value.hasDesc || hasAnyTagVar.value || hasTagsHint.value
 	);
 
+	// Defense-in-depth: props.item обычно приходит из очереди (уже нормализована в PostQueueManager.getQueue()),
+	// но composable переиспользуем и generically типизирован через CardEditorItem - страхуемся и здесь.
+	const safeHashtags = computed(() => Array.isArray(props.item.hashtags) ? props.item.hashtags : []);
+
 	const characterTags = computed(() =>
-		props.item.hashtags
+		safeHashtags.value
 			.filter((g: TagItem) => g.label !== 'copyright')
 			.flatMap((g: TagItem) => g.tags)
 	);
 	const copyrightTags = computed(() =>
-		props.item.hashtags.find((g: TagItem) => g.label === 'copyright')?.tags ?? []
+		safeHashtags.value.find((g: TagItem) => g.label === 'copyright')?.tags ?? []
 	);
 	const allTags = computed(() => [...characterTags.value, ...copyrightTags.value]);
 
@@ -105,7 +109,7 @@ export function useCardEditor(
 
 	watch(() => props.item.settings, (s) => {
 		localDescription.value         = s.customDescription ?? '';
-		localExcludedTags.value        = [...(s.excludedTags ?? [])];
+		localExcludedTags.value        = Array.isArray(s.excludedTags) ? [...s.excludedTags] : [];
 		localOverrideTemplate.value    = s.captionTemplate ?? '';
 		localTagSelectionMode.value    = s.tagSelectionMode ?? 'auto';
 		localCaptionTemplateMode.value = inferCaptionTemplateMode(s.captionTemplateMode, s.captionTemplate);
