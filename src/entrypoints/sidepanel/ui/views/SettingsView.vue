@@ -317,13 +317,23 @@ async function loadSettings(): Promise<void> {
 }
 
 async function setActive(chatID: string): Promise<void> {
-	await settingsManager.setActiveChat(chatID);
+	try {
+		await settingsManager.setActiveChat(chatID);
+	} catch (error) {
+		console.error('Storage sync error:', error);
+		return;
+	}
 	activeChatID.value = chatID;
 }
 
 async function removeChannel(chatID: string): Promise<void> {
 	if (!confirm('Удалить канал?')) return;
-	await settingsManager.removeChannel(chatID);
+	try {
+		await settingsManager.removeChannel(chatID);
+	} catch (error) {
+		console.error('Storage sync error:', error);
+		return;
+	}
 	if (expandedID.value === chatID) expandedID.value = null;
 	await loadSettings();
 }
@@ -333,7 +343,12 @@ function toggleExpand(chatID: string): void {
 }
 
 async function saveDefaults(chatID: string): Promise<void> {
-	await settingsManager.updateChannel(chatID, { defaults: drafts[chatID] });
+	try {
+		await settingsManager.updateChannel(chatID, { defaults: drafts[chatID] });
+	} catch (error) {
+		console.error('Storage sync error:', error);
+		return;
+	}
 	savedID.value = chatID;
 	setTimeout(() => { if (savedID.value === chatID) savedID.value = null; }, 2000);
 }

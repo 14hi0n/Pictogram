@@ -1,0 +1,8 @@
+{
+	"extends": "./tsconfig.check.json",
+	"compilerOptions": {
+		"types": ["chrome", "jest"]
+	},
+	"include": ["__tests__/**/*.ts"],
+	"exclude": ["node_modules"]
+}

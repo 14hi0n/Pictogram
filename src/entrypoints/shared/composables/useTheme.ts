@@ -77,31 +77,51 @@ export function useTheme() {
 	async function setTheme(mode: ThemeMode): Promise<void> {
 		themeMode.value = mode;
 		applyToDom(mode, accentId.value);
-		await settingsManager.setTheme(mode);
+		try {
+			await settingsManager.setTheme(mode);
+		} catch (error) {
+			console.error('Storage sync error:', error);
+		}
 	}
 
 	async function setAccentColor(id: string): Promise<void> {
 		accentId.value = id;
 		applyToDom(themeMode.value, id);
-		await settingsManager.setAccentColor(id);
+		try {
+			await settingsManager.setAccentColor(id);
+		} catch (error) {
+			console.error('Storage sync error:', error);
+		}
 	}
 
 	async function setFontBase(size: number): Promise<void> {
 		fontBase.value = size;
 		document.documentElement.style.setProperty('--sp-font-base', `${14 * size / 100}px`);
-		await settingsManager.setFontBase(size);
+		try {
+			await settingsManager.setFontBase(size);
+		} catch (error) {
+			console.error('Storage sync error:', error);
+		}
 	}
 
 	async function setFontTags(size: number): Promise<void> {
 		fontTags.value = size;
 		document.documentElement.style.setProperty('--sp-font-tags', `${(11 / 14 * size / 100).toFixed(4)}rem`);
-		await settingsManager.setFontTags(size);
+		try {
+			await settingsManager.setFontTags(size);
+		} catch (error) {
+			console.error('Storage sync error:', error);
+		}
 	}
 
 	async function setThumbSize(size: number): Promise<void> {
 		thumbSize.value = size;
 		document.documentElement.style.setProperty('--sp-thumb-size', `${54 * size / 100}px`);
-		await settingsManager.setThumbSize(size);
+		try {
+			await settingsManager.setThumbSize(size);
+		} catch (error) {
+			console.error('Storage sync error:', error);
+		}
 	}
 
 	function cleanup(): void {

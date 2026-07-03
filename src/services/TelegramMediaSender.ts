@@ -214,7 +214,7 @@ export class TelegramMediaSender {
 			mediaUrl.includes('pximg.net') ||          // Pixiv CDN: requires Referer
 			mediaUrl.includes('static.zerochan.net');  // ZeroChan CDN: hotlink protection
 
-		return [{ url: mediaUrl, type, source: 'generic', skipProbe, priority: 1 }];
+		return [{ url: mediaUrl, type, skipProbe, priority: 1 }];
 	}
 
 	/**

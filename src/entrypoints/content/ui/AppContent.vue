@@ -593,13 +593,12 @@ async function handleQuickSendForPanel(panel: PanelState): Promise<void> {
 	if (panel.isSending || panel.sendDone || !sharedMetaItem) return;
 	panel.isSending = true;
 	const { mediaType, sourceUrl, hashtags, title, authorName, authorUrl } = sharedMetaItem;
-	// Inherit source/skipProbe from the provider's own candidate template so this code
+	// Inherit skipProbe from the provider's own candidate template so this code
 	// stays provider-agnostic (works for any multi-image provider, not just Pixiv).
 	const tpl = sharedMetaItem.mediaCandidates?.[0];
 	const mediaCandidates: MediaCandidate[] = [{
 		url: panel.mediaUrl,
 		type: tpl?.type ?? 'photo',
-		source: tpl?.source ?? 'generic',
 		skipProbe: tpl?.skipProbe,
 		priority: 1,
 	}];
@@ -621,13 +620,12 @@ async function toggleQueueForPanel(panel: PanelState): Promise<void> {
 async function addToQueueForPanel(panel: PanelState): Promise<void> {
 	if (!sharedMetaItem) return;
 	const { pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, mediaType, thumbnailUrl: rawThumbUrl } = sharedMetaItem;
-	// Inherit source/skipProbe from the provider's own candidate template so this code
+	// Inherit skipProbe from the provider's own candidate template so this code
 	// stays provider-agnostic (works for any multi-image provider, not just Pixiv).
 	const tpl = sharedMetaItem.mediaCandidates?.[0];
 	const mediaCandidates: MediaCandidate[] = [{
 		url: panel.mediaUrl,
 		type: tpl?.type ?? 'photo',
-		source: tpl?.source ?? 'generic',
 		skipProbe: tpl?.skipProbe,
 		priority: 1,
 	}];

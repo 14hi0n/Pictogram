@@ -11,8 +11,8 @@
         "pack": "node pack.js",
         "repack": "npm run build && npm run pack",
         "serve-release": "npm run repack && npx --yes serve release -p 8765",
-        "typecheck": "tsc --project tsconfig.check.json",
-        "format": "prettier --write --ignore-unknown \"{config,public,src}/**/*.{html,css,js,ts,json}\"",
+        "typecheck": "tsc --project tsconfig.check.json && tsc --project tsconfig.test.json",
+        "format": "prettier --write --ignore-unknown \"{__tests__,config,public,src}/**/*.{html,css,js,ts,json}\"",
         "test": "jest"
     },
     "devDependencies": {

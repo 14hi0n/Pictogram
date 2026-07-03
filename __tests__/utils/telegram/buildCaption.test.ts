@@ -1,4 +1,4 @@
-import { buildCaption } from './buildCaption';
+import { buildCaption } from '@/utils/telegram/buildCaption';
 import { PostSettings, defaultPostSettings } from '@/models/PostSettings';
 import { TagItem } from '@/models/TagItem';
 import { parseTagsLimit } from '@/utils/telegram/templateVariables';

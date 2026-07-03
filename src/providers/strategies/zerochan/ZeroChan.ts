@@ -48,7 +48,7 @@ export class ZeroChan implements BaseProvider {
 		// static.zerochan.net has hotlink protection - HEAD from a service worker gets 403.
 		// skipProbe=true tells MediaResolver to skip HTTP validation for this candidate.
 		const mediaCandidates: MediaCandidate[] = [
-			{ url: mediaUrl, type: 'photo', source: 'zerochan', skipProbe: true, priority: 1 },
+			{ url: mediaUrl, type: 'photo', skipProbe: true, priority: 1 },
 		];
 
 		return {

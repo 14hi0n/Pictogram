@@ -4,6 +4,7 @@ import { MediaType } from '@/models/MediaType';
 import { MediaCandidate } from '@/models/MediaCandidate';
 import { TagItem } from '@/models/TagItem';
 import { formatToHashtag } from '@/utils/text';
+import { queryFallback } from '@/providers/utils/scraping';
 
 /** Subset of Pixiv's per-illustration preload JSON we actually use. */
 interface PixivIllustData {
@@ -33,19 +34,14 @@ export class Pixiv implements SPAProvider {
 	}
 
 	public findAnchorElement(): Element | null {
-		const selectors = [
+		return queryFallback<Element>([
 			'main figure img',              // Desktop: artwork in figure inside main
 			'figure img',                   // Desktop: artwork figure without main
 			'main img[src*="pximg.net"]',   // Desktop: any pximg image inside main
 			'img.work-thumb',               // Mobile: main artwork thumbnail
 			'img[data-tx]',                 // Mobile: image with artwork-ID data attribute
 			'canvas',
-		];
-		for (const sel of selectors) {
-			const el = document.querySelector(sel);
-			if (el) return el;
-		}
-		return null;
+		]);
 	}
 
 	/**
@@ -130,7 +126,7 @@ export class Pixiv implements SPAProvider {
 		// pximg.net requires a Referer header that cannot be set from a service worker context.
 		// skipProbe=true tells MediaResolver to skip HTTP validation for these candidates.
 		const mediaCandidates: MediaCandidate[] = [
-			{ url: mediaUrl, type: 'photo', source: 'pixiv', skipProbe: true, priority: 1 },
+			{ url: mediaUrl, type: 'photo', skipProbe: true, priority: 1 },
 		];
 
 		return {

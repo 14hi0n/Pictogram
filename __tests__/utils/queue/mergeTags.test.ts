@@ -1,4 +1,4 @@
-import { mergeTags, mergeDescriptions } from './mergeTags';
+import { mergeTags, mergeDescriptions } from '@/utils/queue/mergeTags';
 import { PostQueueItem } from '@/models/PostQueueItem';
 import { MediaType } from '@/models/MediaType';
 import { defaultPostSettings } from '@/models/PostSettings';
