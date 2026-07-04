@@ -107,13 +107,16 @@ export function useCardEditor(
 		return allTags.value.length - visibleTags.value.length;
 	});
 
+	// Не deep: props.item.settings всегда приходит новым объектом целиком (см. PostQueueManager.getQueue() /
+	// normalizeQueueEntry - каждое чтение строит settings заново, мутаций "на месте" в пайплайне нет),
+	// так что смены ссылки достаточно, чтобы поймать любое реальное изменение.
 	watch(() => props.item.settings, (s) => {
 		localDescription.value         = s.customDescription ?? '';
 		localExcludedTags.value        = Array.isArray(s.excludedTags) ? [...s.excludedTags] : [];
 		localOverrideTemplate.value    = s.captionTemplate ?? '';
 		localTagSelectionMode.value    = s.tagSelectionMode ?? 'auto';
 		localCaptionTemplateMode.value = inferCaptionTemplateMode(s.captionTemplateMode, s.captionTemplate);
-	}, { deep: true });
+	});
 
 	function buildSettings(): PostSettings {
 		return {
@@ -194,8 +197,7 @@ export function useCardEditor(
 		emitUpdate();
 	}
 
-	function onChannelChange(event: Event): void {
-		const value = (event.target as HTMLSelectElement).value;
+	function onChannelChange(value: string): void {
 		localChannelID.value = value;
 		onUpdateChannel(props.item.id, value || null);
 	}

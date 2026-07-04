@@ -29,13 +29,13 @@
 		:is-template-overridden="isTemplateOverridden"
 		:effective-channel-name="effectiveChannelName"
 		:is-sync-needed="isSyncNeeded"
-		:on-toggle-tag="toggleTag"
-		:on-enable-all-tags="enableAllTags"
-		:on-disable-all-tags="disableAllTags"
-		:on-insert-var="insertVar"
-		:on-sync-to-global="syncToGlobal"
-		:on-channel-change="onChannelChange"
 		:set-override-el-ref="setOverrideElRef"
+		@toggle-tag="toggleTag"
+		@enable-all-tags="enableAllTags"
+		@disable-all-tags="disableAllTags"
+		@insert-var="insertVar"
+		@sync-to-global="syncToGlobal"
+		@channel-change="onChannelChange"
 		@toggle="$emit('toggle', $event)"
 		@select="$emit('select', $event)"
 	>
@@ -95,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed } from 'vue';
 import BaseQueueCard from '@/entrypoints/shared/components/BaseQueueCard.vue';
 import { PostQueueGroupItem, GroupMember } from '@/models/PostQueueGroupItem';
 import { PostSettings } from '@/models/PostSettings';
@@ -121,7 +121,13 @@ const emit = defineEmits<{
 	(e: 'select', id: string): void;
 }>();
 
-const localMembers = ref<GroupMember[]>([...props.item.members]);
+// computed(get/set) вместо ref+watch: props.item.members всегда приходит новым массивом целиком
+// (см. PostQueueManager.getQueue()/normalizeQueueEntry), поэтому отдельный локальный черновик
+// с ручной ресинхронизацией не нужен - set сразу коммитит через тот же update-members emit.
+const localMembers = computed<GroupMember[]>({
+	get: () => props.item.members,
+	set: (arr) => emit('update-members', props.item.id, arr),
+});
 
 const previewMembers = computed(() => props.item.members.slice(0, 4));
 
@@ -162,14 +168,11 @@ function setOverrideElRef(el: HTMLTextAreaElement | null): void {
 	overrideEl.value = el;
 }
 
-watch(() => props.item.members, (m) => { localMembers.value = [...m]; }, { deep: true });
-
 function moveUp(idx: number): void {
 	if (idx === 0) return;
 	const arr = [...localMembers.value];
 	[arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
 	localMembers.value = arr;
-	emit('update-members', props.item.id, arr);
 }
 
 function moveDown(idx: number): void {
@@ -177,7 +180,6 @@ function moveDown(idx: number): void {
 	const arr = [...localMembers.value];
 	[arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
 	localMembers.value = arr;
-	emit('update-members', props.item.id, arr);
 }
 
 function onMemberSourceBlur(idx: number, url: string): void {

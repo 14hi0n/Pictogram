@@ -69,8 +69,8 @@
 					<div class="base-queue-card__tag-header">
 						<label class="base-queue-card__editor-label">Tags</label>
 						<div class="base-queue-card__tag-bulk">
-							<button class="base-queue-card__tag-bulk-btn" @click="onEnableAllTags">Включить все</button>
-							<button class="base-queue-card__tag-bulk-btn" @click="onDisableAllTags">Выключить все</button>
+							<button class="base-queue-card__tag-bulk-btn" @click="$emit('enable-all-tags')">Включить все</button>
+							<button class="base-queue-card__tag-bulk-btn" @click="$emit('disable-all-tags')">Выключить все</button>
 						</div>
 					</div>
 					<div class="base-queue-card__tag-chips">
@@ -79,7 +79,7 @@
 							:key="tag"
 							class="base-queue-card__tag-chip"
 							:class="{ 'base-queue-card__tag-chip--off': uiExcludedTags.includes(tag) }"
-							@click="onToggleTag(tag)"
+							@click="$emit('toggle-tag', tag)"
 						>{{ tag }}</button>
 					</div>
 					<button v-if="hiddenTagsCount > 0" class="base-queue-card__tags-expand-btn" @click="$emit('update:tagsExpanded', true)">
@@ -116,7 +116,7 @@
 				<div v-if="overrideExpanded" class="base-queue-card__editor-field" style="margin-top:6px">
 					<div class="base-queue-card__editor-label-row">
 						<label class="base-queue-card__editor-label">Override template</label>
-						<button v-if="isSyncNeeded" class="base-queue-card__editor-sync-btn" @click="onSyncToGlobal">↺ Синхронизировать</button>
+						<button v-if="isSyncNeeded" class="base-queue-card__editor-sync-btn" @click="$emit('sync-to-global')">↺ Синхронизировать</button>
 					</div>
 					<textarea
 						:ref="(el) => setOverrideElRef(el as HTMLTextAreaElement | null)"
@@ -127,7 +127,7 @@
 						@input="$emit('update:overrideTemplate', ($event.target as HTMLTextAreaElement).value)"
 					></textarea>
 					<div class="base-queue-card__template-vars">
-						<button v-for="v in TEMPLATE_VARS" :key="v" class="base-queue-card__tvar-chip" @click="onInsertVar(v)">{{ v }}</button>
+						<button v-for="v in TEMPLATE_VARS" :key="v" class="base-queue-card__tvar-chip" @click="$emit('insert-var', v)">{{ v }}</button>
 					</div>
 					<slot name="advanced-extra" />
 				</div>
@@ -136,7 +136,7 @@
 			<!-- Канал -->
 			<div class="base-queue-card__editor-field">
 				<label class="base-queue-card__editor-label">Канал</label>
-				<select class="base-queue-card__editor-select" :value="channelId || activeChatID || ''" @change="onChannelChange">
+				<select class="base-queue-card__editor-select" :value="channelId || activeChatID || ''" @change="$emit('channel-change', ($event.target as HTMLSelectElement).value)">
 					<option v-for="ch in channels" :key="ch.chatID" :value="ch.chatID">{{ ch.name }}</option>
 				</select>
 			</div>
@@ -188,12 +188,6 @@ const props = withDefaults(defineProps<{
 	effectiveChannelName: string | null;
 	isSyncNeeded: boolean;
 
-	onToggleTag: (tag: string) => void;
-	onEnableAllTags: () => void;
-	onDisableAllTags: () => void;
-	onInsertVar: (variable: string) => void;
-	onSyncToGlobal: () => void;
-	onChannelChange: (event: Event) => void;
 	/** Форвардит ref DOM-элемента override-textarea в composable потребителя (useCardEditor.overrideEl), чтобы insertVar() могла вставлять переменную по позиции курсора. */
 	setOverrideElRef: (el: HTMLTextAreaElement | null) => void;
 }>(), {
@@ -209,6 +203,12 @@ defineEmits<{
 	(e: 'update:overrideTemplate', value: string): void;
 	(e: 'toggle', id: string): void;
 	(e: 'select', id: string): void;
+	(e: 'toggle-tag', tag: string): void;
+	(e: 'enable-all-tags'): void;
+	(e: 'disable-all-tags'): void;
+	(e: 'insert-var', variable: string): void;
+	(e: 'sync-to-global'): void;
+	(e: 'channel-change', value: string): void;
 }>();
 
 defineSlots<{
