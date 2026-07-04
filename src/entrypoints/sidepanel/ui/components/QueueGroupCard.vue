@@ -7,35 +7,10 @@
 		:is-sending="isSending"
 		:added-at="item.addedAt"
 		:title="`Альбом · ${item.members.length} медиа`"
-		:channels="channels"
-		:activeChatID="activeChatID"
 		v-model:expanded="expanded"
-		v-model:override-expanded="overrideExpanded"
-		v-model:tags-expanded="tagsExpanded"
-		:description="localDescription"
-		@update:description="onDescriptionInput"
-		v-model:override-template="overrideTemplateDraft"
-		:channel-id="localChannelID"
-		:template-vars="templateVars"
-		:has-any-tag-var="hasAnyTagVar"
-		:has-any-controls="hasAnyControls"
-		:all-tags="allTags"
-		:ui-excluded-tags="uiExcludedTags"
-		:enabled-tags="enabledTags"
-		:visible-tags="visibleTags"
-		:hidden-tags-count="hiddenTagsCount"
-		:tags-visible="TAGS_VISIBLE"
-		:effective-template="effectiveTemplate"
-		:is-template-overridden="isTemplateOverridden"
+		:tags-flag="tagsFlag"
 		:effective-channel-name="effectiveChannelName"
-		:is-sync-needed="isSyncNeeded"
-		:set-override-el-ref="setOverrideElRef"
-		@toggle-tag="toggleTag"
-		@enable-all-tags="enableAllTags"
-		@disable-all-tags="disableAllTags"
-		@insert-var="insertVar"
-		@sync-to-global="syncToGlobal"
-		@channel-change="onChannelChange"
+		:is-template-overridden="isTemplateOverridden"
 		@toggle="$emit('toggle', $event)"
 		@select="$emit('select', $event)"
 	>
@@ -77,6 +52,50 @@
 			</div>
 		</template>
 
+		<template #body>
+			<CardDescriptionField
+				variant="group"
+				:has-desc="templateVars.hasDesc"
+				:description="localDescription"
+				@update:description="onDescriptionInput"
+			/>
+
+			<CardTagEditor
+				variant="group"
+				:all-tags="allTags"
+				:has-any-tag-var="hasAnyTagVar"
+				:effective-template="effectiveTemplate"
+				:ui-excluded-tags="uiExcludedTags"
+				:visible-tags="visibleTags"
+				:hidden-tags-count="hiddenTagsCount"
+				:tags-visible="TAGS_VISIBLE"
+				v-model:tags-expanded="tagsExpanded"
+				@toggle-tag="toggleTag"
+				@enable-all-tags="enableAllTags"
+				@disable-all-tags="disableAllTags"
+			/>
+
+			<CardEmptyHint :has-any-controls="hasAnyControls" :effective-template="effectiveTemplate" />
+
+			<CardTemplateEditor
+				variant="group"
+				v-model:override-expanded="overrideExpanded"
+				v-model:override-template="overrideTemplateDraft"
+				:is-sync-needed="isSyncNeeded"
+				:set-override-el-ref="setOverrideElRef"
+				@insert-var="insertVar"
+				@sync-to-global="syncToGlobal"
+			/>
+
+			<CardChannelSelect
+				variant="group"
+				:channels="channels"
+				:activeChatID="activeChatID"
+				:channel-id="localChannelID"
+				@channel-change="onChannelChange"
+			/>
+		</template>
+
 		<template #footer-actions="{ isSending: sending }: { isSending: boolean }">
 			<button class="group-card__action-btn group-card__action-btn--secondary" title="Разбить обратно на отдельные посты" @click="$emit('ungroup', item.id)">
 				Разгруппировать
@@ -97,6 +116,11 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import BaseQueueCard from '@/entrypoints/shared/components/BaseQueueCard.vue';
+import CardDescriptionField from './CardDescriptionField.vue';
+import CardTagEditor from './CardTagEditor.vue';
+import CardEmptyHint from './CardEmptyHint.vue';
+import CardTemplateEditor from './CardTemplateEditor.vue';
+import CardChannelSelect from './CardChannelSelect.vue';
 import { PostQueueGroupItem, GroupMember } from '@/models/PostQueueGroupItem';
 import { PostSettings } from '@/models/PostSettings';
 import { Channel } from '@/models/Channel';
@@ -143,8 +167,8 @@ const {
 	expanded, overrideExpanded, tagsExpanded, overrideEl,
 	localChannelID, localDescription,
 	effectiveTemplate, isTemplateOverridden, templateVars,
-	effectiveChannelName, hasAnyTagVar, hasAnyControls,
-	allTags, uiExcludedTags, enabledTags, visibleTags, hiddenTagsCount,
+	effectiveChannelName, hasAnyTagVar, hasAnyControls, tagsFlag,
+	allTags, uiExcludedTags, visibleTags, hiddenTagsCount,
 	buildSettings, emitUpdate, toggleTag, enableAllTags, disableAllTags,
 	insertVar, overrideTemplateDraft, isSyncNeeded, syncToGlobal, onChannelChange,
 } = useCardEditor(

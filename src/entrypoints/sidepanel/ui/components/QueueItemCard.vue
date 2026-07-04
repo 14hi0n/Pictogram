@@ -7,35 +7,10 @@
 		:is-sending="isSending"
 		:added-at="item.addedAt"
 		:title="siteDomain"
-		:channels="channels"
-		:activeChatID="activeChatID"
 		v-model:expanded="expanded"
-		v-model:override-expanded="overrideExpanded"
-		v-model:tags-expanded="tagsExpanded"
-		:description="localDescription"
-		@update:description="onDescriptionInput"
-		v-model:override-template="overrideTemplateDraft"
-		:channel-id="localChannelID"
-		:template-vars="templateVars"
-		:has-any-tag-var="hasAnyTagVar"
-		:has-any-controls="hasAnyControls"
-		:all-tags="allTags"
-		:ui-excluded-tags="uiExcludedTags"
-		:enabled-tags="enabledTags"
-		:visible-tags="visibleTags"
-		:hidden-tags-count="hiddenTagsCount"
-		:tags-visible="TAGS_VISIBLE"
-		:effective-template="effectiveTemplate"
-		:is-template-overridden="isTemplateOverridden"
+		:tags-flag="tagsFlag"
 		:effective-channel-name="effectiveChannelName"
-		:is-sync-needed="isSyncNeeded"
-		:set-override-el-ref="setOverrideElRef"
-		@toggle-tag="toggleTag"
-		@enable-all-tags="enableAllTags"
-		@disable-all-tags="disableAllTags"
-		@insert-var="insertVar"
-		@sync-to-global="syncToGlobal"
-		@channel-change="onChannelChange"
+		:is-template-overridden="isTemplateOverridden"
 		@toggle="$emit('toggle', $event)"
 		@select="$emit('select', $event)"
 	>
@@ -46,30 +21,74 @@
 			</div>
 		</template>
 
-		<template #advanced-extra>
-			<label class="card__editor-label" style="margin-top:8px">Source URL</label>
-			<input
-				v-model="localSourceUrl"
-				type="url"
-				class="card__editor-input"
-				placeholder="https://..."
-				@blur="emitSourceUpdate"
+		<template #body>
+			<CardDescriptionField
+				variant="single"
+				:has-desc="templateVars.hasDesc"
+				:description="localDescription"
+				@update:description="onDescriptionInput"
 			/>
-			<label class="card__editor-label" style="margin-top:8px">Author</label>
-			<input
-				v-model="localAuthorName"
-				type="text"
-				class="card__editor-input"
-				placeholder="Имя автора"
-				@blur="emitMetaUpdate"
+
+			<CardTagEditor
+				variant="single"
+				:all-tags="allTags"
+				:has-any-tag-var="hasAnyTagVar"
+				:effective-template="effectiveTemplate"
+				:ui-excluded-tags="uiExcludedTags"
+				:visible-tags="visibleTags"
+				:hidden-tags-count="hiddenTagsCount"
+				:tags-visible="TAGS_VISIBLE"
+				v-model:tags-expanded="tagsExpanded"
+				@toggle-tag="toggleTag"
+				@enable-all-tags="enableAllTags"
+				@disable-all-tags="disableAllTags"
 			/>
-			<label class="card__editor-label" style="margin-top:8px">Author URL</label>
-			<input
-				v-model="localAuthorUrl"
-				type="url"
-				class="card__editor-input"
-				placeholder="https://..."
-				@blur="emitMetaUpdate"
+
+			<CardEmptyHint :has-any-controls="hasAnyControls" :effective-template="effectiveTemplate" />
+
+			<CardTemplateEditor
+				variant="single"
+				v-model:override-expanded="overrideExpanded"
+				v-model:override-template="overrideTemplateDraft"
+				:is-sync-needed="isSyncNeeded"
+				:set-override-el-ref="setOverrideElRef"
+				@insert-var="insertVar"
+				@sync-to-global="syncToGlobal"
+			>
+				<template #advanced-extra>
+					<label class="card__editor-label" style="margin-top:8px">Source URL</label>
+					<input
+						v-model="localSourceUrl"
+						type="url"
+						class="card__editor-input"
+						placeholder="https://..."
+						@blur="emitSourceUpdate"
+					/>
+					<label class="card__editor-label" style="margin-top:8px">Author</label>
+					<input
+						v-model="localAuthorName"
+						type="text"
+						class="card__editor-input"
+						placeholder="Имя автора"
+						@blur="emitMetaUpdate"
+					/>
+					<label class="card__editor-label" style="margin-top:8px">Author URL</label>
+					<input
+						v-model="localAuthorUrl"
+						type="url"
+						class="card__editor-input"
+						placeholder="https://..."
+						@blur="emitMetaUpdate"
+					/>
+				</template>
+			</CardTemplateEditor>
+
+			<CardChannelSelect
+				variant="single"
+				:channels="channels"
+				:activeChatID="activeChatID"
+				:channel-id="localChannelID"
+				@channel-change="onChannelChange"
 			/>
 		</template>
 
@@ -94,6 +113,11 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import BaseQueueCard from '@/entrypoints/shared/components/BaseQueueCard.vue';
+import CardDescriptionField from './CardDescriptionField.vue';
+import CardTagEditor from './CardTagEditor.vue';
+import CardEmptyHint from './CardEmptyHint.vue';
+import CardTemplateEditor from './CardTemplateEditor.vue';
+import CardChannelSelect from './CardChannelSelect.vue';
 import { PostQueueItem } from '@/models/PostQueueItem';
 import { PostSettings } from '@/models/PostSettings';
 import { Channel } from '@/models/Channel';
@@ -138,8 +162,8 @@ const {
 	expanded, overrideExpanded, tagsExpanded, overrideEl,
 	localChannelID, localDescription,
 	effectiveTemplate, isTemplateOverridden, templateVars,
-	effectiveChannelName, hasAnyTagVar, hasAnyControls,
-	allTags, uiExcludedTags, enabledTags, visibleTags, hiddenTagsCount,
+	effectiveChannelName, hasAnyTagVar, hasAnyControls, tagsFlag,
+	allTags, uiExcludedTags, visibleTags, hiddenTagsCount,
 	buildSettings, emitUpdate, toggleTag, enableAllTags, disableAllTags,
 	insertVar, overrideTemplateDraft, isSyncNeeded, syncToGlobal, onChannelChange,
 } = useCardEditor(
