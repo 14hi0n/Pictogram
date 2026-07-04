@@ -7,10 +7,10 @@
 		:is-sending="isSending"
 		:added-at="item.addedAt"
 		:title="siteDomain"
-		v-model:expanded="expanded"
+		v-model:expanded="expansion.expanded"
 		:tags-flag="tagsFlag"
-		:effective-channel-name="effectiveChannelName"
-		:is-template-overridden="isTemplateOverridden"
+		:effective-channel-name="channel.effectiveChannelName"
+		:is-template-overridden="template.isTemplateOverridden"
 		@toggle="$emit('toggle', $event)"
 		@select="$emit('select', $event)"
 	>
@@ -24,36 +24,28 @@
 		<template #body>
 			<CardDescriptionField
 				variant="single"
-				:has-desc="templateVars.hasDesc"
+				:has-desc="template.templateVars.hasDesc"
 				:description="localDescription"
 				@update:description="onDescriptionInput"
 			/>
 
 			<CardTagEditor
 				variant="single"
-				:all-tags="allTags"
+				:tags="tags"
 				:has-any-tag-var="hasAnyTagVar"
-				:effective-template="effectiveTemplate"
-				:ui-excluded-tags="uiExcludedTags"
-				:visible-tags="visibleTags"
-				:hidden-tags-count="hiddenTagsCount"
-				:tags-visible="TAGS_VISIBLE"
-				v-model:tags-expanded="tagsExpanded"
-				@toggle-tag="toggleTag"
-				@enable-all-tags="enableAllTags"
-				@disable-all-tags="disableAllTags"
+				:effective-template="template.effectiveTemplate"
 			/>
 
-			<CardEmptyHint :has-any-controls="hasAnyControls" :effective-template="effectiveTemplate" />
+			<CardEmptyHint :has-any-controls="hasAnyControls" :effective-template="template.effectiveTemplate" />
 
 			<CardTemplateEditor
 				variant="single"
-				v-model:override-expanded="overrideExpanded"
-				v-model:override-template="overrideTemplateDraft"
-				:is-sync-needed="isSyncNeeded"
+				v-model:override-expanded="expansion.overrideExpanded"
+				v-model:override-template="template.overrideTemplateDraft"
+				:is-sync-needed="template.isSyncNeeded"
 				:set-override-el-ref="setOverrideElRef"
-				@insert-var="insertVar"
-				@sync-to-global="syncToGlobal"
+				@insert-var="template.insertVar"
+				@sync-to-global="template.syncToGlobal"
 			>
 				<template #advanced-extra>
 					<label class="card__editor-label" style="margin-top:8px">Source URL</label>
@@ -87,8 +79,8 @@
 				variant="single"
 				:channels="channels"
 				:activeChatID="activeChatID"
-				:channel-id="localChannelID"
-				@channel-change="onChannelChange"
+				:channel-id="channel.localChannelID"
+				@channel-change="channel.onChannelChange"
 			/>
 		</template>
 
@@ -158,14 +150,9 @@ const siteDomain = (() => {
 })();
 
 const {
-	TAGS_VISIBLE,
-	expanded, overrideExpanded, tagsExpanded, overrideEl,
-	localChannelID, localDescription,
-	effectiveTemplate, isTemplateOverridden, templateVars,
-	effectiveChannelName, hasAnyTagVar, hasAnyControls, tagsFlag,
-	allTags, uiExcludedTags, visibleTags, hiddenTagsCount,
-	buildSettings, emitUpdate, toggleTag, enableAllTags, disableAllTags,
-	insertVar, overrideTemplateDraft, isSyncNeeded, syncToGlobal, onChannelChange,
+	expansion, channel, template, tags,
+	localDescription, hasAnyTagVar, hasAnyControls, tagsFlag,
+	buildSettings, emitUpdate,
 } = useCardEditor(
 	props,
 	(id, settings) => emit('update-settings', id, settings),
@@ -186,7 +173,7 @@ function onDescriptionInput(value: string): void {
 }
 
 function setOverrideElRef(el: HTMLTextAreaElement | null): void {
-	overrideEl.value = el;
+	template.overrideEl = el;
 }
 
 watch(() => props.item.sourceUrl,  (v) => { localSourceUrl.value  = v ?? ''; });

@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue';
+import { ref, computed, reactive, watch } from 'vue';
 import { Channel } from '@/models/Channel';
 import { PostSettings } from '@/models/PostSettings';
 import { TagItem } from '@/models/TagItem';
@@ -16,9 +16,13 @@ export interface CardEditorItem {
 
 /**
  * Композиционный слой поверх useCardExpansion/useCardChannel/useCardTemplate/useCardTags.
- * Сам не хранит доменное состояние (кроме localDescription - однополевого, не стоящего отдельного хука),
- * а собирает сквозные computed (hasAnyTagVar/hasTagsHint/hasAnyControls зависят от Template И Tags разом)
- * и buildSettings/emitUpdate - единственное место, которому по определению положено видеть всё сразу.
+ * Все четыре хука вызываются ЗДЕСЬ, на уровне карточки - а значит их состояние живо всегда,
+ * независимо от того, раскрыта карточка или нет. Это критично: бейджик "Теги X/Y" в шапке виден
+ * на свёрнутой карточке, поэтому tagsFlag обязан считаться из живого tags.allTags/enabledTags,
+ * а не из данных, которые производит компонент под v-if="expanded".
+ *
+ * Домены сгруппированы через reactive() - вложенные ref/computed разворачиваются автоматически
+ * и в скрипте, и в шаблоне потребителя (channel.localChannelID, а не channel.localChannelID.value).
  */
 export function useCardEditor(
 	props: Readonly<{
@@ -29,43 +33,35 @@ export function useCardEditor(
 	onUpdateSettings: (id: string, settings: PostSettings) => void,
 	onUpdateChannel: (id: string, channelID: string | null) => void,
 ) {
-	const { expanded, overrideExpanded, tagsExpanded } = useCardExpansion();
+	const expansion = reactive(useCardExpansion());
 
 	const localDescription = ref(props.item.settings.customDescription ?? '');
 
-	const {
-		localChannelID, effectiveChannel, effectiveChannelName, onChannelChange,
-	} = useCardChannel(props, onUpdateChannel);
+	const channelHook = useCardChannel(props, onUpdateChannel);
+	const channel = reactive(channelHook);
 
-	const {
-		overrideEl, localOverrideTemplate, localCaptionTemplateMode, effectiveTemplate,
-		isTemplateOverridden, templateVars, insertVar, overrideTemplateDraft,
-		isSyncNeeded, syncToGlobal, resync: resyncTemplate,
-	} = useCardTemplate({ item: props.item }, effectiveChannel, emitUpdate);
+	const templateHook = useCardTemplate({ item: props.item }, channelHook.effectiveChannel, emitUpdate);
+	const template = reactive(templateHook);
 
-	const {
-		TAGS_VISIBLE, localExcludedTags, localTagSelectionMode,
-		characterTags, copyrightTags, allTags, uiExcludedTags, enabledTags, disabledTags,
-		visibleTags, hiddenTagsCount, toggleTag, enableAllTags, disableAllTags,
-		resync: resyncTags,
-	} = useCardTags({ item: props.item }, effectiveTemplate, tagsExpanded, emitUpdate);
+	const tagsHook = useCardTags({ item: props.item }, templateHook.effectiveTemplate, emitUpdate);
+	const tags = reactive(tagsHook);
 
 	const hasAnyTagVar = computed(() =>
-		templateVars.value.hasTags || templateVars.value.hasAllTags
+		templateHook.templateVars.value.hasTags || templateHook.templateVars.value.hasAllTags
 	);
 
 	const hasTagsHint = computed(() =>
-		allTags.value.length > 0 && !!effectiveTemplate.value && !hasAnyTagVar.value
+		tagsHook.allTags.value.length > 0 && !!templateHook.effectiveTemplate.value && !hasAnyTagVar.value
 	);
 
 	const hasAnyControls = computed(() =>
-		templateVars.value.hasDesc || hasAnyTagVar.value || hasTagsHint.value
+		templateHook.templateVars.value.hasDesc || hasAnyTagVar.value || hasTagsHint.value
 	);
 
-	// Готовая вью-модель для шапки BaseQueueCard - сама карточка не должна знать формулу "когда показывать тег-флаг".
+	// Готовая вью-модель для шапки BaseQueueCard - считается из живых тег-computed, не из-под v-if.
 	const tagsFlag = computed(() =>
-		(allTags.value.length > 0 && hasAnyTagVar.value)
-			? { enabled: enabledTags.value.length, total: allTags.value.length }
+		(tagsHook.allTags.value.length > 0 && hasAnyTagVar.value)
+			? { enabled: tagsHook.enabledTags.value.length, total: tagsHook.allTags.value.length }
 			: null
 	);
 
@@ -74,20 +70,20 @@ export function useCardEditor(
 	// так что смены ссылки достаточно, чтобы поймать любое реальное изменение.
 	watch(() => props.item.settings, (s) => {
 		localDescription.value = s.customDescription ?? '';
-		resyncTemplate(s);
-		resyncTags(s);
+		templateHook.resync(s);
+		tagsHook.resync(s);
 	});
 
 	function buildSettings(): PostSettings {
 		return {
 			customDescription:   localDescription.value,
-			captionTemplate:     localOverrideTemplate.value,
-			captionTemplateMode: localCaptionTemplateMode.value,
+			captionTemplate:     templateHook.localOverrideTemplate.value,
+			captionTemplateMode: templateHook.localCaptionTemplateMode.value,
 			includeCharacterTags: true,
 			includeCopyrightTags: true,
 			disableLinks: false,
-			excludedTags:        [...localExcludedTags.value],
-			tagSelectionMode:    localTagSelectionMode.value,
+			excludedTags:        [...tagsHook.localExcludedTags.value],
+			tagSelectionMode:    tagsHook.localTagSelectionMode.value,
 		};
 	}
 
@@ -96,42 +92,16 @@ export function useCardEditor(
 	}
 
 	return {
-		TAGS_VISIBLE,
-		expanded,
-		overrideExpanded,
-		tagsExpanded,
-		overrideEl,
-		localChannelID,
+		expansion,
+		channel,
+		template,
+		tags,
 		localDescription,
-		localExcludedTags,
-		localOverrideTemplate,
-		localTagSelectionMode,
-		localCaptionTemplateMode,
-		effectiveChannel,
-		effectiveTemplate,
-		isTemplateOverridden,
-		templateVars,
-		effectiveChannelName,
 		hasAnyTagVar,
 		hasTagsHint,
 		hasAnyControls,
 		tagsFlag,
-		characterTags,
-		copyrightTags,
-		allTags,
-		uiExcludedTags,
-		disabledTags,
-		visibleTags,
-		hiddenTagsCount,
 		buildSettings,
 		emitUpdate,
-		toggleTag,
-		enableAllTags,
-		disableAllTags,
-		insertVar,
-		overrideTemplateDraft,
-		isSyncNeeded,
-		syncToGlobal,
-		onChannelChange,
 	};
 }

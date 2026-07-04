@@ -1,26 +1,26 @@
 <template>
-	<template v-if="allTags.length > 0">
+	<template v-if="tags.allTags.length > 0">
 		<div v-if="hasAnyTagVar" class="card-tag-editor" :class="`card-tag-editor--${variant}`">
 			<div class="card-tag-editor__header">
 				<label class="card-tag-editor__label">Tags</label>
 				<div class="card-tag-editor__bulk">
-					<button class="card-tag-editor__bulk-btn" @click="$emit('enable-all-tags')">Включить все</button>
-					<button class="card-tag-editor__bulk-btn" @click="$emit('disable-all-tags')">Выключить все</button>
+					<button class="card-tag-editor__bulk-btn" @click="tags.enableAllTags">Включить все</button>
+					<button class="card-tag-editor__bulk-btn" @click="tags.disableAllTags">Выключить все</button>
 				</div>
 			</div>
 			<div class="card-tag-editor__chips">
 				<button
-					v-for="tag in visibleTags"
+					v-for="tag in tags.visibleTags"
 					:key="tag"
 					class="card-tag-editor__chip"
-					:class="{ 'card-tag-editor__chip--off': uiExcludedTags.includes(tag) }"
-					@click="$emit('toggle-tag', tag)"
+					:class="{ 'card-tag-editor__chip--off': tags.uiExcludedTags.includes(tag) }"
+					@click="tags.toggleTag(tag)"
 				>{{ tag }}</button>
 			</div>
-			<button v-if="hiddenTagsCount > 0" class="card-tag-editor__expand-btn" @click="$emit('update:tagsExpanded', true)">
-				Показать все ({{ allTags.length }})
+			<button v-if="tags.hiddenTagsCount > 0" class="card-tag-editor__expand-btn" @click="tags.tagsExpanded = true">
+				Показать все ({{ tags.allTags.length }})
 			</button>
-			<button v-else-if="tagsExpanded && allTags.length > tagsVisible" class="card-tag-editor__expand-btn" @click="$emit('update:tagsExpanded', false)">
+			<button v-else-if="tags.tagsExpanded && tags.allTags.length > tags.MAX_COLLAPSED_TAGS" class="card-tag-editor__expand-btn" @click="tags.tagsExpanded = false">
 				Скрыть
 			</button>
 		</div>
@@ -31,23 +31,19 @@
 </template>
 
 <script setup lang="ts">
+import { CardTagsModel } from '../composables/useCardTags';
+
+/**
+ * Тупой презентационный редактор тегов. Всё состояние живёт в useCardTags на уровне карточки
+ * и приходит одним reactive-namespace'ом tags (включая методы toggle/enableAll/disableAll и
+ * writable tagsExpanded) - поэтому чипы реактивны и когда карточка свёрнута, и когда раскрыта.
+ * hasAnyTagVar/effectiveTemplate - вход из домена шаблона: решают, показывать чипы или подсказку.
+ */
 defineProps<{
 	variant: 'single' | 'group';
-	allTags: string[];
+	tags: CardTagsModel;
 	hasAnyTagVar: boolean;
 	effectiveTemplate: string;
-	uiExcludedTags: string[];
-	visibleTags: string[];
-	hiddenTagsCount: number;
-	tagsVisible: number;
-	tagsExpanded: boolean;
-}>();
-
-defineEmits<{
-	(e: 'update:tagsExpanded', value: boolean): void;
-	(e: 'toggle-tag', tag: string): void;
-	(e: 'enable-all-tags'): void;
-	(e: 'disable-all-tags'): void;
 }>();
 </script>
 

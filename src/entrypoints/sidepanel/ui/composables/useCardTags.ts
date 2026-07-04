@@ -1,4 +1,4 @@
-import { ref, computed, ComputedRef, Ref } from 'vue';
+import { ref, computed, ComputedRef } from 'vue';
 import { TagItem } from '@/models/TagItem';
 import { parseTagsLimit } from '@/utils/telegram/templateVariables';
 
@@ -12,14 +12,32 @@ export interface CardTagsItem {
 	settings: CardTagsSettings;
 }
 
+/**
+ * Презентационный контракт тег-редактора: то подмножество useCardTags, которое реально нужно
+ * компоненту CardTagEditor. Значения уже развёрнуты (не Ref) - namespace передаётся через reactive().
+ */
+export interface CardTagsModel {
+	MAX_COLLAPSED_TAGS: number;
+	tagsExpanded: boolean;
+	allTags: string[];
+	uiExcludedTags: string[];
+	visibleTags: string[];
+	hiddenTagsCount: number;
+	toggleTag: (tag: string) => void;
+	enableAllTags: () => void;
+	disableAllTags: () => void;
+}
+
 /** Редактор тегов карточки очереди: auto/manual режим, пагинация видимых чипов. */
 export function useCardTags(
 	props: Readonly<{ item: CardTagsItem }>,
 	effectiveTemplate: ComputedRef<string>,
-	tagsExpanded: Ref<boolean>,
 	onCommit: () => void,
 ) {
-	const TAGS_VISIBLE = 12;
+	// Порог сворачивания списка тегов - НЕ путать с visibleTags (сам отфильтрованный список ниже).
+	const MAX_COLLAPSED_TAGS = 12;
+
+	const tagsExpanded = ref(false);
 
 	const localExcludedTags = ref<string[]>(Array.isArray(props.item.settings.excludedTags) ? [...props.item.settings.excludedTags] : []);
 	const localTagSelectionMode = ref<'auto' | 'manual'>(props.item.settings.tagSelectionMode ?? 'auto');
@@ -47,24 +65,36 @@ export function useCardTags(
 		return [];
 	});
 
-	const enabledTags  = computed(() => allTags.value.filter(t => !uiExcludedTags.value.includes(t)));
-	const disabledTags = computed(() => allTags.value.filter(t => uiExcludedTags.value.includes(t)));
+	const enabledTags = computed(() => allTags.value.filter(t => !uiExcludedTags.value.includes(t)));
 
+	// Свёрнутый вид показывает первые N тегов В ИСХОДНОМ ПОРЯДКЕ. Никакого enabled-first
+	// переупорядочивания: при toggle меняется только класс чипа, а не его позиция - иначе теги
+	// перепрыгивают под курсором и v-for путает элементы местами.
 	const visibleTags = computed(() => {
-		if (tagsExpanded.value || allTags.value.length <= TAGS_VISIBLE) return allTags.value;
-		return [...enabledTags.value, ...disabledTags.value.slice(0, TAGS_VISIBLE)];
+		if (tagsExpanded.value || allTags.value.length <= MAX_COLLAPSED_TAGS) return allTags.value;
+		return allTags.value.slice(0, MAX_COLLAPSED_TAGS);
 	});
 
 	const hiddenTagsCount = computed(() => {
-		if (tagsExpanded.value || allTags.value.length <= TAGS_VISIBLE) return 0;
+		if (tagsExpanded.value || allTags.value.length <= MAX_COLLAPSED_TAGS) return 0;
 		return allTags.value.length - visibleTags.value.length;
 	});
 
+	// Переход auto→manual обязан ЗАСЕЯТЬ localExcludedTags текущим авто-набором, иначе первый же
+	// клик по одному тегу инвертирует весь выбор: в auto "исключено = всё сверх лимита", а пустой
+	// localExcludedTags в manual означает "исключён только кликнутый" → остальные скопом включаются.
+	function switchToManual(): void {
+		if (localTagSelectionMode.value === 'auto') {
+			localExcludedTags.value = [...uiExcludedTags.value];
+			localTagSelectionMode.value = 'manual';
+		}
+	}
+
 	function toggleTag(tag: string): void {
+		switchToManual();
 		const idx = localExcludedTags.value.indexOf(tag);
 		if (idx === -1) localExcludedTags.value.push(tag);
 		else localExcludedTags.value.splice(idx, 1);
-		localTagSelectionMode.value = 'manual';
 		onCommit();
 	}
 
@@ -86,16 +116,13 @@ export function useCardTags(
 	}
 
 	return {
-		TAGS_VISIBLE,
+		MAX_COLLAPSED_TAGS,
+		tagsExpanded,
 		localExcludedTags,
 		localTagSelectionMode,
-		safeHashtags,
-		characterTags,
-		copyrightTags,
 		allTags,
 		uiExcludedTags,
 		enabledTags,
-		disabledTags,
 		visibleTags,
 		hiddenTagsCount,
 		toggleTag,
