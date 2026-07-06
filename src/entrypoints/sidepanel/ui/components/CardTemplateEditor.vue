@@ -12,38 +12,32 @@
 				<label class="card-template-editor__label">Override template</label>
 				<button v-if="isSyncNeeded" class="card-template-editor__sync-btn" @click="$emit('sync-to-global')">↺ Синхронизировать</button>
 			</div>
-			<textarea
-				:ref="(el) => setOverrideElRef(el as HTMLTextAreaElement | null)"
-				:value="overrideTemplate"
-				class="card-template-editor__textarea"
+			<TemplateTextarea
+				:model-value="overrideTemplate"
+				:variant="variant"
+				:rows="8"
 				placeholder="Шаблон канала не задан"
-				rows="8"
-				@input="$emit('update:overrideTemplate', ($event.target as HTMLTextAreaElement).value)"
-			></textarea>
-			<div class="card-template-editor__vars">
-				<button v-for="v in TEMPLATE_VARS" :key="v" class="card-template-editor__var-chip" @click="$emit('insert-var', v)">{{ v }}</button>
-			</div>
+				@update:model-value="$emit('update:overrideTemplate', $event)"
+			/>
 			<slot name="advanced-extra" />
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import { TEMPLATE_VARS } from '@/shared/constants/templates';
+import TemplateTextarea from './TemplateTextarea.vue';
 
 defineProps<{
 	variant: 'single' | 'group';
 	overrideExpanded: boolean;
 	overrideTemplate: string;
 	isSyncNeeded: boolean;
-	setOverrideElRef: (el: HTMLTextAreaElement | null) => void;
 }>();
 
 defineEmits<{
 	(e: 'update:overrideExpanded', value: boolean): void;
 	(e: 'update:overrideTemplate', value: string): void;
 	(e: 'sync-to-global'): void;
-	(e: 'insert-var', variable: string): void;
 }>();
 
 defineSlots<{
@@ -89,23 +83,6 @@ defineSlots<{
 		justify-content: space-between;
 	}
 
-	&__textarea {
-		width: 100%;
-		padding: 6px 8px;
-		border: 1px solid $sp-border-input;
-		border-radius: 6px;
-		font-size: 0.857rem;
-		background: $sp-bg-card;
-		outline: none;
-		font-family: inherit;
-		color: $sp-text;
-		box-sizing: border-box;
-		resize: vertical;
-	}
-
-	&--single &__textarea:focus { border-color: $sp-primary; }
-	&--group  &__textarea:focus { border-color: $sp-accent; }
-
 	&--single &__sync-btn { color: $sp-primary; }
 	&--group  &__sync-btn { color: $sp-accent; }
 
@@ -117,29 +94,6 @@ defineSlots<{
 		cursor: pointer;
 		font-weight: 600;
 		@media (hover: hover) { &:hover { text-decoration: underline; } }
-	}
-
-	&__vars { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
-
-	&__var-chip {
-		font-size: 0.714rem;
-		padding: 1px 6px;
-		border-radius: 4px;
-		cursor: pointer;
-		font-family: monospace;
-		transition: background 0.1s;
-	}
-	&--single &__var-chip {
-		border: 1px solid $sp-chip-border;
-		background: $sp-chip-bg;
-		color: $sp-chip-text;
-		@media (hover: hover) { &:hover { background: $sp-chip-hover; } }
-	}
-	&--group &__var-chip {
-		border: 1px solid $sp-chip-accent-border;
-		background: $sp-chip-accent-bg;
-		color: $sp-chip-accent-text;
-		@media (hover: hover) { &:hover { background: $sp-chip-accent-hover; } }
 	}
 }
 </style>

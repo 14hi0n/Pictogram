@@ -102,17 +102,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, reactive } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { PostQueueItem } from '@/models/PostQueueItem';
-import { PostQueueGroupItem, QueueEntry, GroupMember, isGroupItem } from '@/models/PostQueueGroupItem';
+import { QueueEntry, GroupMember, isGroupItem } from '@/models/PostQueueGroupItem';
 import { PostSettings } from '@/models/PostSettings';
 import { Channel } from '@/models/Channel';
 import { UserSettingsManager } from '@/services/UserSettingsManager';
-import { MSG } from '@/entrypoints/background/types';
-import { mergeTags, mergeDescriptions } from '@/utils/queue/mergeTags';
-import { inferCaptionTemplateMode } from '@/utils/telegram/resolveCaptionTemplate';
+import { buildGroupItem } from '@/utils/queue/groupItems';
+import { itemsWord } from '@/utils/itemsWord';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
 import { useQueueStorage } from '@/entrypoints/shared/composables/useQueueStorage';
+import { useQueueSending } from '../composables/useQueueSending';
 import QueueItemCard from '../components/QueueItemCard.vue';
 import QueueGroupCard from '../components/QueueGroupCard.vue';
 
@@ -121,15 +121,9 @@ const { queue, initQueue, removeItem: removeQueueItem, updateItem, saveQueue, cl
 
 const channels = ref<Channel[]>([]);
 const activeChatID = ref<string | null>(null);
-const sendingAll = ref(false);
-const globalStatus = ref('');
-const globalStatusType = ref<'ok' | 'error'>('ok');
 
 // Выбранные для группировки (только id)
 const selectedIds = ref<Set<string>>(new Set());
-
-// IDs элементов, которые сейчас в процессе отправки (per-item loading guard)
-const sendingIds = reactive(new Set<string>());
 
 // Очередь в обратном порядке (новые сверху) - только для отображения
 const displayQueue = computed(() => [...queue.value].reverse());
@@ -148,6 +142,15 @@ const itemsToSend = computed(() =>
 		? queue.value.filter((e) => selectedIds.value.has(e.id))
 		: enabledItems.value
 );
+
+// Движок отправки: per-item guard, пакетная отправка, статус-баннер, маппинг ошибок.
+const {
+	sendingIds, sendingAll, globalStatus, globalStatusType, showStatus,
+	sendItem, sendGroupItem, sendAll,
+} = useQueueSending({
+	itemsToSend,
+	clearSelection: () => { selectedIds.value = new Set(); },
+});
 
 function toggleSelect(id: string): void {
 	const next = new Set(selectedIds.value);
@@ -196,7 +199,7 @@ async function updateChannel(id: string, channelID: string | null): Promise<void
 }
 
 async function updateMembers(id: string, members: GroupMember[]): Promise<void> {
-	await updateItem(id, { members } as any);
+	await updateItem(id, { members });
 }
 
 async function updateItemSource(id: string, sourceUrl: string): Promise<void> {
@@ -223,71 +226,19 @@ async function groupSelectedItems(): Promise<void> {
 	}
 
 	const activeChannel = await settingsManager.getActiveChannel();
-
-	// Объединяем теги
-	const hashtags = mergeTags(items);
-
-	// Объединяем описания
-	const mergedDesc = mergeDescriptions(items);
-
-	// Preserve per-item tag exclusion state: a tag is excluded in the group if it was
-	// excluded in any source item. Tags not present in the merged set are dropped.
-	const mergedTagSet = new Set(hashtags.flatMap(g => g.tags));
-	const mergedExcludedTags = [
-		...new Set(items.flatMap(i => i.settings.excludedTags ?? [])),
-	].filter(t => mergedTagSet.has(t));
-
-	// Group template: use shared custom template if every item has the same override, else channel_default.
-	const isCustom = (i: PostQueueItem) =>
-		inferCaptionTemplateMode(i.settings.captionTemplateMode, i.settings.captionTemplate) === 'custom';
-	const allCustom = items.every(isCustom);
-	const customTemplates = allCustom ? [...new Set(items.map(i => i.settings.captionTemplate))] : [];
-	const allShareSameCustom = allCustom && customTemplates.length === 1;
-
-	const differentTemplates = !allShareSameCustom && items.some(isCustom);
-	const groupTemplate = allShareSameCustom ? (customTemplates[0] ?? '') : '';
-	const groupCaptionTemplateMode: 'channel_default' | 'custom' = allShareSameCustom ? 'custom' : 'channel_default';
-
-	const baseSettings: PostSettings = {
-		customDescription: mergedDesc,
-		captionTemplate: groupTemplate,
-		captionTemplateMode: groupCaptionTemplateMode,
-		includeCharacterTags: true,
-		includeCopyrightTags: true,
-		disableLinks: false,
-		excludedTags: mergedExcludedTags,
-	};
-
-	const members: GroupMember[] = items.map((item) => ({
-		id: item.id,
-		mediaUrl: item.mediaUrl,
-		mediaType: item.mediaType,
-		sourceUrl: item.sourceUrl,
-		pageUrl: item.pageUrl,
-		thumbnailUrl: item.thumbnailUrl,
-	}));
-
-	const groupItem: PostQueueGroupItem = {
-		type: 'group',
+	const { group, differentTemplates } = buildGroupItem(items, {
 		id: crypto.randomUUID(),
-		members,
-		originalItems: items,
-		hashtags,
-		targetChannelID: activeChannel?.chatID ?? null,
-		settings: baseSettings,
-		enabled: true,
 		addedAt: Date.now(),
-	};
+		targetChannelID: activeChannel?.chatID ?? null,
+	});
 
-	// Сохраняем группу, удаляем оригинальные посты
+	// Вставляем группу на место первого выбранного элемента, удаляя оригиналы
 	const currentQueue = queue.value;
 	const selectedIdSet = new Set(items.map((i) => i.id));
-
-	// Вставляем группу на место первого выбранного элемента
 	const firstSelectedIdx = currentQueue.findIndex((e) => selectedIdSet.has(e.id));
 	const filteredQueue = currentQueue.filter((e) => !selectedIdSet.has(e.id));
 	const insertIdx = Math.min(firstSelectedIdx, filteredQueue.length);
-	filteredQueue.splice(insertIdx, 0, groupItem);
+	filteredQueue.splice(insertIdx, 0, group);
 
 	await saveQueue(filteredQueue);
 	selectedIds.value = new Set();
@@ -326,100 +277,6 @@ async function ungroupItem(groupId: string): Promise<void> {
 	await saveQueue(newQueue);
 }
 
-// ── Отправка ─────────────────────────────────────────────────────────────────
-
-function friendlyError(message: string): string {
-	if (message?.includes('Активный канал не выбран') || message?.includes('Нет настроенных каналов')) {
-		return 'Нет активного канала. Перейдите в «Настройки» и добавьте канал.';
-	}
-	if (message?.includes('failed to get HTTP URL content')) {
-		return 'Telegram не смог загрузить изображение по URL. Возможно, сайт блокирует внешнюю загрузку.';
-	}
-	if (message?.includes('wrong type of the web page content')) {
-		return 'Telegram не смог загрузить файл: ссылка ведёт не на поддерживаемое изображение/видео или сайт отдал HTML вместо файла.';
-	}
-	return message || 'Ошибка отправки';
-}
-
-async function sendItem(item: PostQueueItem): Promise<void> {
-	if (sendingIds.has(item.id)) return;
-	sendingIds.add(item.id);
-	try {
-		const results = await sendToBackground([item]);
-		const result = results[0];
-		if (result?.ok === false) {
-			throw new Error(result.error || 'Ошибка отправки');
-		}
-		showStatus('Отправлено!', 'ok');
-	} catch (err: any) {
-		showStatus(friendlyError(err.message), 'error');
-	} finally {
-		sendingIds.delete(item.id);
-	}
-}
-
-function sendGroupItemRequest(item: PostQueueGroupItem): Promise<void> {
-	return new Promise<void>((resolve, reject) => {
-		chrome.runtime.sendMessage({ type: MSG.SEND_GROUP_ITEM, data: item }, (res) => {
-			if (chrome.runtime.lastError) { reject(new Error(chrome.runtime.lastError.message)); return; }
-			if (res?.ok === false) { reject(new Error(res.error || 'Ошибка')); return; }
-			resolve();
-		});
-	});
-}
-
-async function sendGroupItem(item: PostQueueGroupItem): Promise<void> {
-	if (sendingIds.has(item.id)) return;
-	sendingIds.add(item.id);
-	try {
-		await sendGroupItemRequest(item);
-		showStatus('Альбом отправлен!', 'ok');
-	} catch (err: any) {
-		showStatus(friendlyError(err.message), 'error');
-	} finally {
-		sendingIds.delete(item.id);
-	}
-}
-
-async function sendAll(): Promise<void> {
-	const items = itemsToSend.value;
-	if (items.length === 0 || sendingAll.value) return;
-
-	sendingAll.value = true;
-	clearStatus();
-	let failedCount = 0;
-
-	try {
-		const singles = items.filter((e): e is PostQueueItem => !isGroupItem(e));
-		const groups = items.filter(isGroupItem);
-
-		if (singles.length > 0) {
-			const results = await sendToBackground(singles);
-			failedCount += results.filter((r: any) => r?.ok === false).length;
-		}
-
-		for (const group of groups) {
-			try {
-				await sendGroupItemRequest(group);
-			} catch {
-				failedCount++;
-			}
-		}
-
-		if (failedCount === 0) {
-			showStatus(`Отправлено ${items.length} ${itemsWord(items.length)}!`, 'ok');
-		} else {
-			showStatus(`Отправлено с ошибками: ${failedCount} не удалось`, 'error');
-		}
-
-		selectedIds.value = new Set();
-	} catch (err: any) {
-		showStatus(friendlyError(err.message), 'error');
-	} finally {
-		sendingAll.value = false;
-	}
-}
-
 async function clearOrDeleteSelected(): Promise<void> {
 	if (selectedIds.value.size > 0) {
 		// Удаляем только выбранные элементы
@@ -434,33 +291,6 @@ async function clearOrDeleteSelected(): Promise<void> {
 	}
 }
 
-function sendToBackground(items: PostQueueItem[]): Promise<any[]> {
-	return new Promise((resolve, reject) => {
-		chrome.runtime.sendMessage({ type: MSG.SEND_QUEUE_ITEMS, data: items }, (response) => {
-			if (chrome.runtime.lastError) {
-				reject(new Error(chrome.runtime.lastError.message));
-				return;
-			}
-			resolve(response?.results ?? []);
-		});
-	});
-}
-
-function showStatus(message: string, type: 'ok' | 'error'): void {
-	globalStatus.value = message;
-	globalStatusType.value = type;
-	setTimeout(clearStatus, 3000);
-}
-
-function clearStatus(): void {
-	globalStatus.value = '';
-}
-
-function itemsWord(count: number): string {
-	if (count % 10 === 1 && count % 100 !== 11) return 'элемент';
-	if ([2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100)) return 'элемента';
-	return 'элементов';
-}
 </script>
 
 <style scoped lang="scss">

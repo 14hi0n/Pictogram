@@ -1,6 +1,8 @@
 import { ref } from 'vue';
-import { STORAGE_KEYS } from '@/shared/constants/storage';
+import { UserSettingsManager } from '@/services/UserSettingsManager';
 import { useQueueStorage, checkUrlInQueue, checkMediaUrlInQueue } from '@/entrypoints/shared/composables/useQueueStorage';
+
+const settingsManager = new UserSettingsManager();
 
 export function useQueueSync() {
 	const { queue } = useQueueStorage();
@@ -18,14 +20,8 @@ export function useQueueSync() {
 	}
 
 	async function loadChannelName(): Promise<void> {
-		return new Promise(resolve => {
-			chrome.storage.sync.get(STORAGE_KEYS.SETTINGS, data => {
-				const s = data[STORAGE_KEYS.SETTINGS] || {};
-				const ch = (s.channels || []).find((c: any) => c.chatID === s.activeChatID);
-				channelName.value = ch?.name || '';
-				resolve();
-			});
-		});
+		const ch = await settingsManager.getActiveChannel();
+		channelName.value = ch?.name || '';
 	}
 
 	return {

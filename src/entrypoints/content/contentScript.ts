@@ -21,4 +21,10 @@ function createWrapperAndMountVue(): void {
 	app.mount(vueContainer);
 }
 
-window.addEventListener('load', createWrapperAndMountVue);
+// run_at: document_idle может сработать уже ПОСЛЕ события load - тогда слушатель 'load' не вызовется
+// никогда и расширение не смонтируется. Если документ уже готов, монтируем сразу; иначе ждём load.
+if (document.readyState === 'complete') {
+	createWrapperAndMountVue();
+} else {
+	window.addEventListener('load', createWrapperAndMountVue, { once: true });
+}

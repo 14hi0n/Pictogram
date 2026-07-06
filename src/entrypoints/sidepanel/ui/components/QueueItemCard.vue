@@ -43,8 +43,6 @@
 				v-model:override-expanded="expansion.overrideExpanded"
 				v-model:override-template="template.overrideTemplateDraft"
 				:is-sync-needed="template.isSyncNeeded"
-				:set-override-el-ref="setOverrideElRef"
-				@insert-var="template.insertVar"
 				@sync-to-global="template.syncToGlobal"
 			>
 				<template #advanced-extra>
@@ -170,10 +168,6 @@ const itemForSend = computed<PostQueueItem>(() => ({
 function onDescriptionInput(value: string): void {
 	localDescription.value = value;
 	emitUpdate();
-}
-
-function setOverrideElRef(el: HTMLTextAreaElement | null): void {
-	template.overrideEl = el;
 }
 
 watch(() => props.item.sourceUrl,  (v) => { localSourceUrl.value  = v ?? ''; });

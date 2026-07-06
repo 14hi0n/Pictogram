@@ -35,6 +35,13 @@ export interface PostQueueGroupItem {
 /** Любой элемент очереди - одиночный или группа */
 export type QueueEntry = PostQueueItem | PostQueueGroupItem;
 
+/**
+ * Частичное обновление элемента очереди. НЕ Partial<QueueEntry>: Partial<union> в TS схлопывается до
+ * общих ключей обоих типов - поле members (только у группы) туда бы не попало. Пересечение Partial'ов
+ * делает все поля обоих типов опциональными, поэтому можно обновить любое подмножество, включая members.
+ */
+export type QueueEntryUpdate = Partial<PostQueueItem> & Partial<PostQueueGroupItem>;
+
 export function isGroupItem(entry: QueueEntry): entry is PostQueueGroupItem {
 	return 'type' in entry && (entry as PostQueueGroupItem).type === 'group';
 }

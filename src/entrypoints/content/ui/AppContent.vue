@@ -92,11 +92,14 @@ import { ACCENT_PRESETS } from '@/shared/constants/theme';
 import { providerManager } from '@/providers/registry';
 import { MediaItem } from '@/models/MediaItem';
 import { BaseProvider } from '@/providers/interfaces/BaseProvider';
-import { AppMessage, MSG } from '@/entrypoints/background/types';
+import { MSG } from '@/entrypoints/background/types';
 import type { MediaCandidate } from '@/models/MediaCandidate';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
+import { sendMessage } from '@/utils/messaging';
+import { resolveThumbnailUrl } from '@/utils/resolveThumbnailUrl';
 import { useQueueSync } from './composables/useQueueSync';
 import { usePositioning } from './composables/usePositioning';
+import { useUrlChange } from './composables/useUrlChange';
 import { useQueueStorage, checkUrlInQueue, checkMediaUrlInQueue } from '@/entrypoints/shared/composables/useQueueStorage';
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
@@ -139,14 +142,15 @@ const { isInQueue, channelName, syncSingle, syncMulti, loadChannelName } = useQu
 const { queue, initQueue, removeByPageUrl, removeByMediaUrl } = useQueueStorage();
 const { panelX, panelY, panelFixed, updateSingle, updatePanels, startObserving, stopObserving } = usePositioning();
 
+// На смену URL (SPA-переход без перезагрузки) полностью пере-инициализируемся - см. handleUrlChange.
+useUrlChange(() => handleUrlChange());
+
 // ── Module-level (non-reactive) ────────────────────────────────────────────────
 // Отдельный listener только для настроек (каналов) - вне скоупа useQueueStorage.
 let settingsListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | null = null;
 let stopQueueWatch: (() => void) | null = null;
 let spaRetryHandle: ReturnType<typeof setTimeout> | null = null;
 let componentMounted = true;
-let urlObserver: MutationObserver | null = null;
-let lastObservedHref = '';
 let activeProvider: BaseProvider | null = null;
 // Cached artwork metadata shared by all per-image panels (title, tags, author, …)
 let sharedMetaItem: MediaItem | null = null;
@@ -154,12 +158,18 @@ let sharedMetaItem: MediaItem | null = null;
 let domObserver: MutationObserver | null = null;
 let domObserverDebounce: ReturnType<typeof setTimeout> | null = null;
 
-const sendTitle = computed(() =>
-	isSending.value  ? 'Отправка...'
-	: sendDone.value ? 'Отправлено!'
-	: channelName.value ? `Отправить в ${channelName.value}`
-	: 'Отправить'
-);
+/** Заголовок кнопки отправки по её состоянию - общий для одиночной кнопки и панелей. */
+function sendButtonTitle(sending: boolean, done: boolean): string {
+	if (sending) return 'Отправка...';
+	if (done) return 'Отправлено!';
+	return channelName.value ? `Отправить в ${channelName.value}` : 'Отправить';
+}
+
+const sendTitle = computed(() => sendButtonTitle(isSending.value, sendDone.value));
+
+function getPanelSendTitle(panel: PanelState): string {
+	return sendButtonTitle(panel.isSending, panel.sendDone);
+}
 
 function showToast(message: string, type: 'error' | 'ok' = 'error'): void {
 	if (toastTimer !== null) { clearTimeout(toastTimer); toastTimer = null; }
@@ -167,45 +177,37 @@ function showToast(message: string, type: 'error' | 'ok' = 'error'): void {
 	toastTimer = setTimeout(() => { toast.value = null; toastTimer = null; }, 3000);
 }
 
-function getPanelSendTitle(panel: PanelState): string {
-	if (panel.isSending) return 'Отправка...';
-	if (panel.sendDone) return 'Отправлено!';
-	return channelName.value ? `Отправить в ${channelName.value}` : 'Отправить';
-}
-
 // ── Lifecycle ──────────────────────────────────────────────────────────────────
 
 onMounted(() => {
-	lastObservedHref = window.location.href;
-	const titleEl = document.querySelector('title');
-	if (titleEl) {
-		urlObserver = new MutationObserver(() => {
-			const href = window.location.href;
-			if (href === lastObservedHref) return;
-			lastObservedHref = href;
-			handleUrlChange();
-		});
-		urlObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
-	}
 	void init();
 	void applyAccentToShadow();
 });
 
 onUnmounted(() => {
 	componentMounted = false;
-	urlObserver?.disconnect();
+	teardown();
+});
+
+/**
+ * Полная зачистка листенеров/обсерверов/таймеров текущей сессии провайдера.
+ * Общая часть для onUnmounted (размонтирование) и handleUrlChange (SPA-переход):
+ * ЕДИНСТВЕННАЯ точка зачистки - добавляешь listener/observer, добавляешь его сюда и не дублируешь.
+ * componentMounted и urlObserver сюда НЕ входят: они переживают SPA-навигацию.
+ */
+function teardown(): void {
 	if (spaRetryHandle !== null) { clearTimeout(spaRetryHandle); spaRetryHandle = null; }
 	stopObserving();
 	window.removeEventListener('scroll', updatePosition);
 	window.removeEventListener('scroll', updateAllPanelPositions);
 	document.removeEventListener('click', handleSpaClick);
-	if (settingsListener) chrome.storage.onChanged.removeListener(settingsListener);
+	if (settingsListener) { chrome.storage.onChanged.removeListener(settingsListener); settingsListener = null; }
 	stopQueueWatch?.();
 	stopQueueWatch = null;
 	stopDomObserver();
 	activeProvider = null;
 	sharedMetaItem = null;
-});
+}
 
 // ── Initialisation ─────────────────────────────────────────────────────────────
 
@@ -395,17 +397,7 @@ async function finishMultiInit(): Promise<void> {
 // ── URL change handling ────────────────────────────────────────────────────────
 
 function handleUrlChange(): void {
-	if (spaRetryHandle !== null) { clearTimeout(spaRetryHandle); spaRetryHandle = null; }
-	stopObserving();
-	window.removeEventListener('scroll', updatePosition);
-	window.removeEventListener('scroll', updateAllPanelPositions);
-	document.removeEventListener('click', handleSpaClick);
-	if (settingsListener) { chrome.storage.onChanged.removeListener(settingsListener); settingsListener = null; }
-	stopQueueWatch?.();
-	stopQueueWatch = null;
-	stopDomObserver();
-	activeProvider = null;
-	sharedMetaItem = null;
+	teardown();
 
 	mediaItem.value = null;
 	isUnsupportedFormat.value = false;
@@ -483,69 +475,6 @@ function handleSpaClick(): void {
 	}
 }
 
-// ── Thumbnail fetching ─────────────────────────────────────────────────────────
-// Fetch the CDN thumbnail in the content script context and encode it as a
-// base64 data URL so the sidepanel can display it without any CDN request.
-//
-// Danbooru CDN (cdn.donmai.us) is publicly accessible - no Referer required -
-// and returns Access-Control-Allow-Origin: *, so a standard fetch() works in
-// any browser's content script without needing Chrome-specific CORS bypass or
-// declarativeNetRequest. For other CDNs (pximg.net, etc.) that do require
-// Referer, the fetch may fail; we fall back to the raw URL so declarativeNetRequest
-// can still add Referer on Chrome/Kiwi. Returns undefined if no URL given.
-async function resolveThumbnailUrl(url: string | undefined): Promise<string | undefined> {
-	if (!url) return undefined;
-
-	// Path 1: fetch() + FileReader - works on Chrome with host_permissions CORS bypass
-	// + declarativeNetRequest Referer injection for xmlhttprequest type.
-	try {
-		const res = await fetch(url);
-		if (res.ok) {
-			const blob = await res.blob();
-			const dataUrl = await new Promise<string>((resolve, reject) => {
-				const reader = new FileReader();
-				reader.onload = () => resolve(reader.result as string);
-				reader.onerror = () => reject();
-				reader.readAsDataURL(blob);
-			});
-			if (dataUrl) return dataUrl;
-		}
-	} catch { /* fall through */ }
-
-	// Path 2: crossOrigin image + canvas (standard web API, no extension-specific behaviour).
-	// Works when CDN responds with Access-Control-Allow-Origin for the page origin -
-	// pximg.net allows this for www.pixiv.net (required for Pixiv's own ugoira downloader).
-	// Canvas scaled to ≤250px keeps the stored base64 compact.
-	try {
-		const dataUrl = await new Promise<string>((resolve, reject) => {
-			const img = new Image();
-			img.crossOrigin = 'anonymous';
-			img.onload = () => {
-				try {
-					const MAX = 250;
-					const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight, 1));
-					const canvas = document.createElement('canvas');
-					canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-					canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-					const ctx = canvas.getContext('2d');
-					if (!ctx) { reject(); return; }
-					ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-					resolve(canvas.toDataURL('image/jpeg', 0.8));
-				} catch {
-					reject(); // SecurityError: canvas tainted - CDN has no CORS headers
-				}
-			};
-			img.onerror = () => reject();
-			img.src = url;
-		});
-		if (dataUrl) return dataUrl;
-	} catch { /* fall through */ }
-
-	// Path 3: raw URL - declarativeNetRequest injects Referer for image-type requests
-	// in the sidepanel on Chrome/Kiwi.
-	return url;
-}
-
 // ── Single-image actions ───────────────────────────────────────────────────────
 
 async function handleQuickSend(): Promise<void> {
@@ -553,7 +482,7 @@ async function handleQuickSend(): Promise<void> {
 	isSending.value = true;
 	const { mediaUrl, mediaType, sourceUrl, hashtags, title, authorName, authorUrl, mediaCandidates } = mediaItem.value;
 	try {
-		await msg({ type: MSG.QUICK_SEND, data: { mediaUrl, mediaType, sourceUrl, hashtags, title, authorName, authorUrl, mediaCandidates } });
+		await sendMessage({ type: MSG.QUICK_SEND, data: { mediaUrl, mediaType, sourceUrl, hashtags, title, authorName, authorUrl, mediaCandidates } });
 		isSending.value = false;
 		sendDone.value = true;
 		setTimeout(() => { sendDone.value = false; }, 1800);
@@ -574,7 +503,7 @@ async function addToQueue(): Promise<void> {
 	const { mediaUrl, mediaType, pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, additionalMediaUrls, mediaCandidates, thumbnailUrl: rawThumbUrl } = mediaItem.value;
 	const thumbnailUrl = await resolveThumbnailUrl(rawThumbUrl);
 	try {
-		await msg({ type: MSG.ADD_TO_QUEUE, data: { mediaUrl, mediaType, pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, additionalMediaUrls, mediaCandidates, thumbnailUrl } });
+		await sendMessage({ type: MSG.ADD_TO_QUEUE, data: { mediaUrl, mediaType, pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, additionalMediaUrls, mediaCandidates, thumbnailUrl } });
 		isInQueue.value = true;
 		// await msg({ type: MSG.OPEN_SIDE_PANEL });
 	} catch { /* ничего */ }
@@ -589,21 +518,23 @@ async function removeFromQueue(): Promise<void> {
 
 // ── Per-image actions (multi-image mode) ───────────────────────────────────────
 
+/**
+ * Один mediaCandidate для per-image режима: URL конкретной панели + type/skipProbe,
+ * унаследованные из шаблона провайдера (sharedMetaItem.mediaCandidates[0]) - чтобы код
+ * оставался provider-agnostic (работает для любого multi-image провайдера, не только Pixiv).
+ */
+function buildPanelCandidates(mediaUrl: string): MediaCandidate[] {
+	const tpl = sharedMetaItem?.mediaCandidates?.[0];
+	return [{ url: mediaUrl, type: tpl?.type ?? 'photo', skipProbe: tpl?.skipProbe, priority: 1 }];
+}
+
 async function handleQuickSendForPanel(panel: PanelState): Promise<void> {
 	if (panel.isSending || panel.sendDone || !sharedMetaItem) return;
 	panel.isSending = true;
 	const { mediaType, sourceUrl, hashtags, title, authorName, authorUrl } = sharedMetaItem;
-	// Inherit skipProbe from the provider's own candidate template so this code
-	// stays provider-agnostic (works for any multi-image provider, not just Pixiv).
-	const tpl = sharedMetaItem.mediaCandidates?.[0];
-	const mediaCandidates: MediaCandidate[] = [{
-		url: panel.mediaUrl,
-		type: tpl?.type ?? 'photo',
-		skipProbe: tpl?.skipProbe,
-		priority: 1,
-	}];
+	const mediaCandidates = buildPanelCandidates(panel.mediaUrl);
 	try {
-		await msg({ type: MSG.QUICK_SEND, data: { mediaUrl: panel.mediaUrl, mediaType, sourceUrl, hashtags, title, authorName, authorUrl, mediaCandidates } });
+		await sendMessage({ type: MSG.QUICK_SEND, data: { mediaUrl: panel.mediaUrl, mediaType, sourceUrl, hashtags, title, authorName, authorUrl, mediaCandidates } });
 		panel.isSending = false;
 		panel.sendDone = true;
 		setTimeout(() => { panel.sendDone = false; }, 1800);
@@ -620,19 +551,11 @@ async function toggleQueueForPanel(panel: PanelState): Promise<void> {
 async function addToQueueForPanel(panel: PanelState): Promise<void> {
 	if (!sharedMetaItem) return;
 	const { pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, mediaType, thumbnailUrl: rawThumbUrl } = sharedMetaItem;
-	// Inherit skipProbe from the provider's own candidate template so this code
-	// stays provider-agnostic (works for any multi-image provider, not just Pixiv).
-	const tpl = sharedMetaItem.mediaCandidates?.[0];
-	const mediaCandidates: MediaCandidate[] = [{
-		url: panel.mediaUrl,
-		type: tpl?.type ?? 'photo',
-		skipProbe: tpl?.skipProbe,
-		priority: 1,
-	}];
+	const mediaCandidates = buildPanelCandidates(panel.mediaUrl);
 	const thumbnailUrl = await resolveThumbnailUrl(rawThumbUrl);
 	try {
 		// No additionalMediaUrls - per-image action adds only this single image
-		await msg({ type: MSG.ADD_TO_QUEUE, data: { mediaUrl: panel.mediaUrl, mediaType, pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, mediaCandidates, thumbnailUrl } });
+		await sendMessage({ type: MSG.ADD_TO_QUEUE, data: { mediaUrl: panel.mediaUrl, mediaType, pageUrl, sourceUrl, hashtags, title, authorName, authorUrl, customDescription, mediaCandidates, thumbnailUrl } });
 		panel.isInQueue = true;
 	} catch { /* ничего */ }
 }
@@ -642,17 +565,6 @@ async function removeFromQueueForPanel(panel: PanelState): Promise<void> {
 	panel.isInQueue = false;
 }
 
-// ── Messaging ──────────────────────────────────────────────────────────────────
-
-function msg(message: AppMessage): Promise<any> {
-	return new Promise((resolve, reject) => {
-		chrome.runtime.sendMessage(message, res => {
-			if (chrome.runtime.lastError) { reject(new Error(chrome.runtime.lastError.message)); return; }
-			if (res?.ok === false) { reject(new Error(res.error || 'Ошибка')); return; }
-			resolve(res);
-		});
-	});
-}
 </script>
 
 <style lang="scss">

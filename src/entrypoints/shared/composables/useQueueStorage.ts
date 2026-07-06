@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue';
 import { PostQueueItem } from '@/models/PostQueueItem';
-import { isGroupItem, QueueEntry } from '@/models/PostQueueGroupItem';
+import { isGroupItem, QueueEntry, QueueEntryUpdate } from '@/models/PostQueueGroupItem';
 import { PostQueueManager } from '@/services/PostQueueManager';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
 
@@ -63,7 +63,7 @@ export function useQueueStorage() {
 		await refresh();
 	}
 
-	async function updateItem(id: string, updates: Partial<QueueEntry>): Promise<void> {
+	async function updateItem(id: string, updates: QueueEntryUpdate): Promise<void> {
 		await queueManager.updateItem(id, updates);
 		await refresh();
 	}

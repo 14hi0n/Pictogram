@@ -1,5 +1,5 @@
 import { PostQueueItem } from '@/models/PostQueueItem';
-import { PostQueueGroupItem, QueueEntry } from '@/models/PostQueueGroupItem';
+import { PostQueueGroupItem, QueueEntry, QueueEntryUpdate } from '@/models/PostQueueGroupItem';
 import { PostSettings, defaultPostSettings } from '@/models/PostSettings';
 import { STORAGE_KEYS } from '@/shared/constants/storage';
 
@@ -77,8 +77,8 @@ export class PostQueueManager {
 		await this.saveQueue(queue.filter((item) => !idSet.has(item.id)));
 	}
 
-	/** Обновляет общие поля элемента (enabled, settings, targetChannelID и тд) */
-	async updateItem(id: string, updates: Partial<QueueEntry>): Promise<void> {
+	/** Обновляет поля элемента (enabled, settings, targetChannelID, members у групп и тд) */
+	async updateItem(id: string, updates: QueueEntryUpdate): Promise<void> {
 		const queue = await this.getQueue();
 		const index = queue.findIndex((item) => item.id === id);
 

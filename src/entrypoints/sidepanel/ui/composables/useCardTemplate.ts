@@ -1,4 +1,4 @@
-import { ref, computed, nextTick, ComputedRef } from 'vue';
+import { ref, computed, ComputedRef } from 'vue';
 import { Channel } from '@/models/Channel';
 import { getTemplateVariables } from '@/utils/telegram/templateVariables';
 import { resolveItemTemplate, inferCaptionTemplateMode, CaptionTemplateMode } from '@/utils/telegram/resolveCaptionTemplate';
@@ -18,8 +18,6 @@ export function useCardTemplate(
 	effectiveChannel: ComputedRef<Channel | null>,
 	onCommit: () => void,
 ) {
-	const overrideEl = ref<HTMLTextAreaElement | null>(null);
-
 	const localOverrideTemplate = ref(props.item.settings.captionTemplate ?? '');
 	const localCaptionTemplateMode = ref<CaptionTemplateMode>(
 		inferCaptionTemplateMode(props.item.settings.captionTemplateMode, props.item.settings.captionTemplate)
@@ -36,23 +34,6 @@ export function useCardTemplate(
 	const isTemplateOverridden = computed(() => localCaptionTemplateMode.value === 'custom');
 
 	const templateVars = computed(() => getTemplateVariables(effectiveTemplate.value));
-
-	function insertVar(variable: string): void {
-		const el   = overrideEl.value;
-		const text = effectiveTemplate.value;
-		if (!el) {
-			localOverrideTemplate.value = text + variable;
-			localCaptionTemplateMode.value = 'custom';
-			onCommit();
-			return;
-		}
-		const start = el.selectionStart ?? text.length;
-		const end   = el.selectionEnd   ?? text.length;
-		localOverrideTemplate.value = text.slice(0, start) + variable + text.slice(end);
-		localCaptionTemplateMode.value = 'custom';
-		onCommit();
-		nextTick(() => { el.selectionStart = el.selectionEnd = start + variable.length; el.focus(); });
-	}
 
 	const overrideTemplateDraft = computed({
 		get: () => effectiveTemplate.value,
@@ -85,13 +66,11 @@ export function useCardTemplate(
 	}
 
 	return {
-		overrideEl,
 		localOverrideTemplate,
 		localCaptionTemplateMode,
 		effectiveTemplate,
 		isTemplateOverridden,
 		templateVars,
-		insertVar,
 		overrideTemplateDraft,
 		isSyncNeeded,
 		syncToGlobal,
