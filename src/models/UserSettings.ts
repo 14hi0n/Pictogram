@@ -1,5 +1,6 @@
 import { Channel } from './Channel';
 import { ThemeMode } from '@/shared/constants/theme';
+import { TagAlias } from './TagAlias';
 
 export const USER_SETTINGS_VERSION = 4;
 
@@ -20,4 +21,6 @@ export interface UserSettings {
 	fontTags: number;
 	/** Масштаб превью одиночного поста в % (100 = оригинал 54px) */
 	thumbSize: number;
+
+	aliases: TagAlias[];
 }

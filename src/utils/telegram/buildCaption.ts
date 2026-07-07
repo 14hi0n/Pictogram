@@ -1,6 +1,8 @@
 import { TagItem } from '@/models/TagItem';
 import { PostSettings } from '@/models/PostSettings';
 import { parseTagsLimit } from '@/utils/telegram/templateVariables';
+import { TagAlias } from '@/models/TagAlias';
+import { applyAliases } from '../tags/applyAliases';
 
 export interface PostMeta {
 	title?: string;
@@ -29,9 +31,10 @@ export function buildCaption(
 	sourceUrl: string | string[],
 	settings: PostSettings,
 	meta: PostMeta = {},
+	aliases: TagAlias[] = [],
 ): string {
 	if (settings.captionTemplate?.trim()) {
-		return renderTemplate(settings.captionTemplate, hashtags, sourceUrl, settings, meta);
+		return renderTemplate(settings.captionTemplate, hashtags, sourceUrl, settings, meta, aliases);
 	}
 
 	// ── Авто-режим ────────────────────────────────────────────────────────────
@@ -42,21 +45,36 @@ export function buildCaption(
 		parts.push(settings.customDescription.trim());
 	}
 
-	if (settings.includeCharacterTags) {
-		const tags = hashtags
-			.filter((g) => g.label !== 'copyright')
-			.flatMap((g) => g.tags)
-			.filter((t) => !excluded.has(t));
-		if (tags.length > 0) parts.push(tags.join(' '));
-	}
+	const tags = applyAliases(
+		hashtags
+			.flatMap(tagGroup => tagGroup.tags)
+			.filter(tag => !excluded.has(tag)),
 
-	if (settings.includeCopyrightTags) {
-		const group = hashtags.find((g) => g.label === 'copyright');
-		if (group) {
-			const tags = group.tags.filter((t) => !excluded.has(t));
-			if (tags.length > 0) parts.push(tags.join(' '));
-		}
-	}
+		aliases,
+	);
+
+	if (tags.length > 0) parts.push(tags.join(' '));
+
+	// if (settings.includeCharacterTags) {
+	// 	const tags = applyAliases(
+	// 		hashtags
+	// 			.filter(tagGroup => tagGroup.label !== 'copyright')
+	// 			.flatMap(tagGroup => tagGroup.tags)
+	// 			.filter(tag => !excluded.has(tag)),
+				
+	// 		aliases,
+	// 	)
+
+	// 	if (tags.length > 0) parts.push(tags.join(' '));
+	// }
+
+	// if (settings.includeCopyrightTags) {
+	// 	const group = hashtags.find((g) => g.label === 'copyright');
+	// 	if (group) {
+	// 		const tags = applyAliases(group.tags.filter((t) => !excluded.has(t)), aliases);
+	// 		if (tags.length > 0) parts.push(tags.join(' '));
+	// 	}
+	// }
 
 	if (!settings.disableLinks) {
 		const links = buildSourceLinks(normalizeUrls(sourceUrl));
@@ -74,6 +92,7 @@ function renderTemplate(
 	sourceUrl: string | string[],
 	settings: PostSettings,
 	meta: PostMeta,
+	aliases: TagAlias[],
 ): string {
 	const allTags = hashtags.flatMap((g) => g.tags);
 	const isManual = settings.tagSelectionMode === 'manual';
@@ -94,6 +113,8 @@ function renderTemplate(
 			selectedTags = allTags;
 		}
 	}
+
+	selectedTags = applyAliases(selectedTags, aliases);
 
 	const urls = normalizeUrls(sourceUrl);
 

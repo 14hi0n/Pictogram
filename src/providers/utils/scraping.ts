@@ -11,7 +11,7 @@ export function getHashtags(tagSelectors: TagSelector[]): TagItem[] {
 
 		const tags = Array.from(elements)
 			.map(el => formatToHashtag(el.textContent || ''))
-			.filter(Boolean);
+			.filter(tag => tag.length > 1);
 
 		hashtagGroup.push({ label: label || '', tags });
 	}

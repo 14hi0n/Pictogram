@@ -63,6 +63,7 @@
 			<CardTagEditor
 				variant="group"
 				:tags="tags"
+				:aliases="aliases"
 				:has-any-tag-var="hasAnyTagVar"
 				:effective-template="template.effectiveTemplate"
 			/>
@@ -115,11 +116,13 @@ import { PostQueueGroupItem, GroupMember } from '@/models/PostQueueGroupItem';
 import { PostSettings } from '@/models/PostSettings';
 import { Channel } from '@/models/Channel';
 import { useCardEditor } from '../composables/useCardEditor';
+import { TagAlias } from '@/models/TagAlias.js';
 
 const props = defineProps<{
 	item: PostQueueGroupItem;
 	channels: Channel[];
 	activeChatID: string | null;
+	aliases: TagAlias[];
 	selected?: boolean;
 	isSending?: boolean;
 }>();

@@ -62,6 +62,10 @@
 
 		<SizeSettings />
 
+		<AliasSettings />
+
+		<ClearStorageSettings />
+
 		<div class="settings__footer">
 			{{ APP_NAME }} v{{ extensionVersion }} · <a :href="PROJECT_LINKS.github" target="_blank">GitHub</a>
 		</div>
@@ -76,6 +80,8 @@ import AddChannelFlow from '../components/AddChannelFlow.vue';
 import ChannelCard from '../components/ChannelCard.vue';
 import AppearanceSettings from '../components/AppearanceSettings.vue';
 import SizeSettings from '../components/SizeSettings.vue';
+import AliasSettings from '../components/AliasSettings.vue';
+import ClearStorageSettings from '../components/ClearStorageSettings.vue';
 import { getExtensionVersion } from '@/shared/extension/manifest';
 import { APP_NAME, PROJECT_LINKS } from '@/shared/constants/app';
 

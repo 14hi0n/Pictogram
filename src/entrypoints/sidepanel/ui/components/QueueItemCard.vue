@@ -32,6 +32,7 @@
 			<CardTagEditor
 				variant="single"
 				:tags="tags"
+				:aliases="aliases"
 				:has-any-tag-var="hasAnyTagVar"
 				:effective-template="template.effectiveTemplate"
 			/>
@@ -112,11 +113,13 @@ import { PostQueueItem } from '@/models/PostQueueItem';
 import { PostSettings } from '@/models/PostSettings';
 import { Channel } from '@/models/Channel';
 import { useCardEditor } from '../composables/useCardEditor';
+import { TagAlias } from '@/models/TagAlias.js';
 
 const props = defineProps<{
 	item: PostQueueItem;
 	channels: Channel[];
 	activeChatID: string | null;
+	aliases: TagAlias[];
 	selected?: boolean;
 	isSending?: boolean;
 }>();

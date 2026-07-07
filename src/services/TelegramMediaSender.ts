@@ -34,11 +34,12 @@ export class TelegramMediaSender {
 	 */
 	async sendQueueItem(item: PostQueueItem): Promise<void> {
 		const channel = await this.resolveChannel(item.targetChannelID);
+		const { aliases } = await this.settings.getSettings();
 
 		const template = resolveItemTemplate(item.settings.captionTemplateMode, item.settings.captionTemplate, channel.defaults.captionTemplate);
 		const meta: PostMeta = { title: item.title, authorName: item.authorName, authorUrl: item.authorUrl };
 		const caption = template.trim()
-			? buildCaption(item.hashtags, item.sourceUrl, { ...item.settings, captionTemplate: template }, meta)
+			? buildCaption(item.hashtags, item.sourceUrl, { ...item.settings, captionTemplate: template }, meta, aliases)
 			: '';
 
 		const candidates = this.buildCandidates(item.mediaCandidates, item.mediaUrl, item.mediaType);
@@ -109,11 +110,12 @@ export class TelegramMediaSender {
 		if (!channel) {
 			throw new Error('Активный канал не выбран. Добавьте канал в настройках.');
 		}
+		const { aliases } = await this.settings.getSettings();
 
 		const template = channel.defaults.captionTemplate;
 		const caption = template.trim()
 			// excludedTags: [] - quick send has no per-item tag exclusions; use detected tags as-is
-			? buildCaption(hashtags, sourceUrl, { ...defaultPostSettings, ...channel.defaults, excludedTags: [] }, meta)
+			? buildCaption(hashtags, sourceUrl, { ...defaultPostSettings, ...channel.defaults, excludedTags: [] }, meta, aliases)
 			: '';
 
 		const candidates = this.buildCandidates(mediaCandidates, mediaUrl, mediaType);
@@ -154,9 +156,11 @@ export class TelegramMediaSender {
 			.map((m) => m.sourceUrl)
 			.filter((url, idx, arr) => url.trim() && arr.indexOf(url) === idx);
 
+		const { aliases } = await this.settings.getSettings();
+		
 		const template = resolveItemTemplate(item.settings.captionTemplateMode, item.settings.captionTemplate, channel.defaults.captionTemplate);
 		const caption = template.trim()
-			? buildCaption(item.hashtags, sourceUrls, { ...item.settings, captionTemplate: template })
+			? buildCaption(item.hashtags, sourceUrls, { ...item.settings, captionTemplate: template }, undefined, aliases)
 			: '';
 
 		const mediaSources: MediaGroupSource[] = compatible.map((m) => ({
@@ -304,12 +308,14 @@ export class TelegramMediaSender {
 
 		if (compatible.length === 0) return;
 
+		const { aliases } = await this.settings.getSettings();
+
 		const channel = await this.resolveChannel(compatible[0].targetChannelID);
 
 		const template = resolveItemTemplate(compatible[0].settings.captionTemplateMode, compatible[0].settings.captionTemplate, channel.defaults.captionTemplate);
 		const firstMeta: PostMeta = { title: compatible[0].title, authorName: compatible[0].authorName, authorUrl: compatible[0].authorUrl };
 		const caption = template.trim()
-			? buildCaption(compatible[0].hashtags, compatible[0].sourceUrl, { ...compatible[0].settings, captionTemplate: template }, firstMeta)
+			? buildCaption(compatible[0].hashtags, compatible[0].sourceUrl, { ...compatible[0].settings, captionTemplate: template }, firstMeta, aliases)
 			: '';
 
 		const mediaSources: MediaGroupSource[] = compatible.map((item) => ({

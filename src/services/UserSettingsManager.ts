@@ -1,4 +1,5 @@
 import { Channel, normalizeChannel } from '@/models/Channel';
+import { TagAlias } from '@/models/TagAlias';
 import { UserSettings, USER_SETTINGS_VERSION } from '@/models/UserSettings';
 import { ThemeMode, DEFAULT_THEME, DEFAULT_ACCENT } from '@/shared/constants/theme';
 
@@ -11,7 +12,8 @@ export class UserSettingsManager {
 	 * @param settings
 	 */
 	async saveSettings(settings: UserSettings): Promise<void> {
-		await chrome.storage.sync.set({ [UserSettingsManager.STORAGE_KEY]: settings });
+		const plain = JSON.parse(JSON.stringify(settings))
+		await chrome.storage.sync.set({ [UserSettingsManager.STORAGE_KEY]: plain });
 	}
 
 	/**
@@ -22,7 +24,6 @@ export class UserSettingsManager {
 		const data = await chrome.storage.sync.get(UserSettingsManager.STORAGE_KEY);
 		const raw = data[UserSettingsManager.STORAGE_KEY] || {};
 
-		// v3 хранил fontBase/fontTags/thumbSize в px, v4 хранит в %
 		const isPreV4 = (raw.schemaVersion ?? 0) < 4;
 		const fontBase  = isPreV4 && raw.fontBase  !== undefined ? Math.round((raw.fontBase  / 14) * 100) : (raw.fontBase  ?? 100);
 		const fontTags  = isPreV4 && raw.fontTags  !== undefined ? Math.round((raw.fontTags  / 11) * 100) : (raw.fontTags  ?? 100);
@@ -38,6 +39,7 @@ export class UserSettingsManager {
 			fontBase,
 			fontTags,
 			thumbSize,
+			aliases: raw.aliases ?? [],
 		};
 
 		// Если данных без версии (pre-v1) - сохраняем с версией, помечая как мигрированные
@@ -169,6 +171,16 @@ export class UserSettingsManager {
 	async setThumbSize(size: number): Promise<void> {
 		const settings = await this.getSettings();
 		settings.thumbSize = size;
+		await this.saveSettings(settings);
+	}
+
+	async clearSettingsStorage() {
+		await chrome.storage.sync.remove(UserSettingsManager.STORAGE_KEY);
+	}
+
+	async updateAliases(aliases:  TagAlias[]): Promise<void> {
+		const settings = await this.getSettings();
+		settings.aliases = aliases;
 		await this.saveSettings(settings);
 	}
 

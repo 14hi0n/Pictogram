@@ -46,15 +46,17 @@ export function useCardTags(
 	// но composable переиспользуем и generically типизирован через CardTagsItem - страхуемся и здесь.
 	const safeHashtags = computed(() => Array.isArray(props.item.hashtags) ? props.item.hashtags : []);
 
-	const characterTags = computed(() =>
-		safeHashtags.value
-			.filter((g: TagItem) => g.label !== 'copyright')
-			.flatMap((g: TagItem) => g.tags)
-	);
-	const copyrightTags = computed(() =>
-		safeHashtags.value.find((g: TagItem) => g.label === 'copyright')?.tags ?? []
-	);
-	const allTags = computed(() => [...characterTags.value, ...copyrightTags.value]);
+	// const characterTags = computed(() =>
+	// 	safeHashtags.value
+	// 		.filter((g: TagItem) => g.label !== 'copyright')
+	// 		.flatMap((g: TagItem) => g.tags)
+	// );
+	// const copyrightTags = computed(() =>
+	// 	safeHashtags.value.find((g: TagItem) => g.label === 'copyright')?.tags ?? []
+	// );
+	// const allTags = computed(() => [...characterTags.value, ...copyrightTags.value]);
+
+	const allTags =  computed(() => safeHashtags.value.flatMap((tagGroup: TagItem) => tagGroup.tags))
 
 	const uiExcludedTags = computed(() => {
 		if (localTagSelectionMode.value === 'manual') return localExcludedTags.value;

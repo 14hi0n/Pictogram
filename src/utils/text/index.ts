@@ -1,1 +1,1 @@
-export { formatToHashtag } from './formatToHashtag';
+export { formatToHashtag } from '../tags/formatToHashtag';

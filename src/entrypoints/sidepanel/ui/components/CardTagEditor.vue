@@ -15,7 +15,7 @@
 					class="card-tag-editor__chip"
 					:class="{ 'card-tag-editor__chip--off': tags.uiExcludedTags.includes(tag) }"
 					@click="tags.toggleTag(tag)"
-				>{{ tag }}</button>
+				>{{ resolveTagAlias(tag, aliases) }}</button>
 			</div>
 			<button v-if="tags.hiddenTagsCount > 0" class="card-tag-editor__expand-btn" @click="tags.tagsExpanded = true">
 				Показать все ({{ tags.allTags.length }})
@@ -31,7 +31,9 @@
 </template>
 
 <script setup lang="ts">
+import { resolveTagAlias } from '@/utils/tags/applyAliases';
 import { CardTagsModel } from '../composables/useCardTags';
+import { TagAlias } from '@/models/TagAlias';
 
 /**
  * Тупой презентационный редактор тегов. Всё состояние живёт в useCardTags на уровне карточки
@@ -42,6 +44,7 @@ import { CardTagsModel } from '../composables/useCardTags';
 defineProps<{
 	variant: 'single' | 'group';
 	tags: CardTagsModel;
+	aliases: TagAlias[];
 	hasAnyTagVar: boolean;
 	effectiveTemplate: string;
 }>();

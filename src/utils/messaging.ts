@@ -1,6 +1,6 @@
 import { AppMessage } from '@/entrypoints/background/types';
 
-/** Ответ background-хендлеров: все они возвращают минимум { ok }, при ошибке — { ok: false, error }. */
+/** Ответ background-хендлеров: все они возвращают минимум { ok }, при ошибке - { ok: false, error }. */
 export interface MessageResponse {
 	ok: boolean;
 	error?: string;

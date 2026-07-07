@@ -68,6 +68,7 @@
 						:item="entry"
 						:channels="channels"
 						:activeChatID="activeChatID"
+						:aliases="aliases"
 						:selected="selectedIds.has(entry.id)"
 						:isSending="sendingIds.has(entry.id)"
 						@toggle="toggleItem"
@@ -84,6 +85,7 @@
 						:item="entry"
 						:channels="channels"
 						:activeChatID="activeChatID"
+						:aliases="aliases"
 						:selected="selectedIds.has(entry.id)"
 						:isSending="sendingIds.has(entry.id)"
 						@toggle="toggleItem"
@@ -115,12 +117,15 @@ import { useQueueStorage } from '@/entrypoints/shared/composables/useQueueStorag
 import { useQueueSending } from '../composables/useQueueSending';
 import QueueItemCard from '../components/QueueItemCard.vue';
 import QueueGroupCard from '../components/QueueGroupCard.vue';
+import { TagAlias } from '@/models/TagAlias';
 
 const settingsManager = new UserSettingsManager();
 const { queue, initQueue, removeItem: removeQueueItem, updateItem, saveQueue, clearQueue } = useQueueStorage();
 
 const channels = ref<Channel[]>([]);
 const activeChatID = ref<string | null>(null);
+
+const aliases = ref<TagAlias[]>([]);
 
 // Выбранные для группировки (только id)
 const selectedIds = ref<Set<string>>(new Set());
@@ -161,12 +166,12 @@ function toggleSelect(id: string): void {
 
 function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
 	if (area === 'sync' && changes[STORAGE_KEYS.SETTINGS]) {
-		void loadChannels();
+		void loadSettings();
 	}
 }
 
 onMounted(async () => {
-	await Promise.all([initQueue(), loadChannels()]);
+	await Promise.all([initQueue(), loadSettings()]);
 	chrome.storage.onChanged.addListener(onStorageChanged);
 });
 
@@ -174,10 +179,12 @@ onUnmounted(() => {
 	chrome.storage.onChanged.removeListener(onStorageChanged);
 });
 
-async function loadChannels(): Promise<void> {
+async function loadSettings(): Promise<void> {
 	const settings = await settingsManager.getSettings();
+
 	channels.value = settings.channels;
 	activeChatID.value = settings.activeChatID;
+	aliases.value = settings.aliases;
 }
 
 async function toggleItem(id: string): Promise<void> {
