@@ -10,6 +10,7 @@ export function formatToHashtag(text: string): string {
 		'#' +
 		text
 			.replace(/\(.*?\)/gu, '')
+			// .replace(/[()]/gu, '')
 			.replace(/[^\p{L}\p{N}\s]|_/gu, '')
 			.trim()
 			.replace(/\s+/gu, '_')
