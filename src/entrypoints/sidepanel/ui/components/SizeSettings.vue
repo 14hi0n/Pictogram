@@ -1,7 +1,7 @@
 <template>
 	<div class="size-settings">
 		<div class="size-settings__header">
-			<h2 class="size-settings__title">Размеры</h2>
+			<h2 class="size-settings__title settings-title">Размеры</h2>
 		</div>
 
 		<div class="size-settings__card">
@@ -39,12 +39,6 @@ const sizeFields = computed(() => [
 		align-items: center;
 		justify-content: space-between;
 		padding: 2px 0 4px;
-	}
-
-	&__title {
-		font-size: 1rem;
-		font-weight: 700;
-		color: $sp-text-dark;
 	}
 
 	&__card {

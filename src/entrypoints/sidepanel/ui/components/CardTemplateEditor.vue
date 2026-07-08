@@ -63,7 +63,6 @@ defineSlots<{
 		cursor: pointer;
 		text-transform: uppercase;
 		letter-spacing: 0.4px;
-		width: fit-content;
 		@media (hover: hover) { &:hover { color: $sp-text-hint; } }
 	}
 

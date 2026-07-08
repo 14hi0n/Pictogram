@@ -81,6 +81,7 @@ async function checkPendingAction(): Promise<void> {
 
 <style lang="scss">
 @import '@/entrypoints/shared/styles/css-vars';
+@import '@/entrypoints/shared/styles/main.scss';
 
 /* Сбрасываем тёмную тему из main.scss для side panel */
 html { font-size: $sp-font-base; }

@@ -4,6 +4,8 @@ declare module '*.vue' {
   export default component;
 }
 
+declare module '*.scss';
+
 // Дополнение типов Chrome для Side Panel API (Chrome 114+)
 declare namespace chrome.sidePanel {
   interface PanelBehavior {

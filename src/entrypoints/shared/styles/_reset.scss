@@ -30,25 +30,25 @@ button,
 input,
 textarea,
 select {
-	font: inherit; /* Наследуем шрифт от родителя */
+	font: inherit;
 	color: inherit;
-	border: none; /* Убираем границы */
-	background: none; /* Убираем фон */
+	border: none;
+	background: none;
 	padding: 0;
-	outline: none; /* Убираем обводку */
-	box-shadow: none; /* Убираем тени */
-	appearance: none; /* Отключаем специфические стили браузера */
+	outline: none;
+	box-shadow: none;
+	appearance: none;
 }
 
 /* Сброс для кнопок */
 button {
-	cursor: pointer; /* Указываем указатель */
+	cursor: pointer;
 	border: none;
 }
 
 /* Сброс для таблиц */
 table {
-	border-collapse: collapse; /* Убираем двойные границы */
+	border-collapse: collapse;
 	border-spacing: 0;
 }
 
@@ -60,15 +60,14 @@ h4,
 h5,
 h6,
 p {
-	font-size: inherit; /* Наследуем размер шрифта */
-	font-weight: normal; /* Сбрасываем жирность */
+	font-size: inherit;
+	font-weight: normal;
 }
 
 /* Корневые стили */
 html {
-	font-size: 16px; /* Базовый размер шрифта */
-	line-height: 1.5; /* Комфортная высота строки */
-	-webkit-text-size-adjust: 100%; /* Для устранения проблем в iOS */
+	line-height: 1.5;
+	-webkit-text-size-adjust: 100%;
 }
 
 body {
