@@ -46,33 +46,6 @@ export class Pixiv implements SPAProvider {
 
 	/**
 	 * Returns one target per artwork image currently visible in the DOM.
-	 * Called on initial load and on every DOM change (via MutationObserver in AppContent).
-	 *
-	 * Detection strategy - URL-based, not DOM-structure-based:
-	 *   Pixiv renders artwork images in different container structures depending on viewer
-	 *   state (single view = figure, "Show all" = li or div stacks, React version, etc.).
-	 *   Relying on <figure> or ancestor checks breaks across states.
-	 *
-	 *   Instead, filter by URL invariants that Pixiv has kept stable:
-	 *     ✓  src contains pximg.net
-	 *     ✓  src contains /img-master/ or /img-original/  → full artwork resolution
-	 *     ✗  src contains /c/          → CDN-resized thumbnail (recs, grids, sidebar)
-	 *     ✗  src contains user-profile → author avatar
-	 *     ✗  inside <aside>            → sidebar widgets
-	 *
-	 *   Map surviving images to URL list by DOM order - Pixiv always renders pages
-	 *   top-to-bottom in the same order as the page index.
-	 */
-	/**
-	 * Returns one target per artwork image currently visible in the DOM.
-	 *
-	 * Detection strategy:
-	 *   Desktop - `main img` filtered by URL invariants (pximg.net, /img-master/, not small /c/).
-	 *   Mobile  - `img.work-thumb` / `img[data-tx]` (Pixiv mobile uses no <main> or <figure>).
-	 *
-	 *   The `/c/SIZE/` filter distinguishes large artwork images from small CDN thumbnails:
-	 *     /c/250x250/ or /c/360x360/ → thumbnail (≤3 digits per dimension) → excluded
-	 *     /c/1200x1200_80_webp/      → main artwork on mobile (4 digits) → kept
 	 */
 	public findMediaTargets(): ProviderMediaTarget[] {
 		const allUrls = this.getAllImageUrls();
@@ -119,9 +92,18 @@ export class Pixiv implements SPAProvider {
 		const mediaUrl = allUrls[0];
 		const hashtags = this.getPixivTags();
 		const illust = this.getPixivIllustData();
+
 		// Mobile: #meta-preload-data отсутствует → illust === null → fallback на src элемента
-		const thumbnailUrl = illust?.urls?.thumb ?? illust?.urls?.mini
-			?? (element instanceof HTMLImageElement ? element.src : undefined);
+		// let thumbnailUrl = illust?.urls?.thumb ?? illust?.urls?.mini;
+
+		// if (!thumbnailUrl && element instanceof HTMLImageElement) {
+		// 	thumbnailUrl = element.src;
+		// }
+
+		const thumbnailUrl =
+			illust?.urls?.thumb ??
+			illust?.urls?.mini ??
+			mediaUrl;
 
 		// pximg.net requires a Referer header that cannot be set from a service worker context.
 		// skipProbe=true tells MediaResolver to skip HTTP validation for these candidates.

@@ -18,7 +18,7 @@
     </div>
 
     <!-- форма добавления алиасов -->
-    <div class="alias-editor__form">
+    <form class="alias-editor__form" @submit.prevent="addAlias">
       <div class="alias-editor__field">
         <label class="alias-editor__label" for="alias-input">Алиас</label>
         <input id="alias-input" class="input" v-model="newAlias">
@@ -29,10 +29,10 @@
         <input id="tags-input" class="input" v-model="newTags">
       </div>
 
-      <button class="alias-editor__add-btn" :disabled="!canAddAlias" @click="addAlias">
+      <button class="alias-editor__add-btn" :disabled="!canAddAlias" type="submit">
         Добавить
       </button>
-    </div>
+    </form>
   </div>
 </div>
 
